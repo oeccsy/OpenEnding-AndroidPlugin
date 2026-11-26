@@ -16,6 +16,7 @@ import android.bluetooth.le.AdvertiseData;
 import android.bluetooth.le.AdvertiseSettings;
 import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelUuid;
 import android.util.Log;
 
@@ -23,6 +24,7 @@ import android.util.Log;
 public class Peripheral {
 
     private static final String TAG = "OpenEnding";
+    private static final long ADVERTISE_TIMEOUT_MILLIS = 30 * 1000;
 
     private static Peripheral _instance;
 
@@ -35,7 +37,7 @@ public class Peripheral {
 
     private BluetoothManager bluetoothManager;
     private BluetoothAdapter bluetoothAdapter;
-    private Handler peripheralThreadHandler;
+    private final Handler bleHandler = new Handler(Looper.getMainLooper());
 
     private BluetoothGattServer bluetoothGattServer;
     private BluetoothDevice centralDevice;
@@ -45,15 +47,22 @@ public class Peripheral {
         this.listener = listener;
     }
 
-    public void initBluetoothSystem() {
+    public void requestInitBluetoothSystem() {
+        bleHandler.post(this::initBluetoothSystem);
+    }
+
+    private void initBluetoothSystem() {
         bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
         bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
-        peripheralThreadHandler = new Handler();
 
         Log.i(TAG, "Init BluetoothLE System");
     }
 
-    public void startAdvertising(String deviceName) {
+    public void requestStartAdvertising(String deviceName) {
+        bleHandler.post(() -> startAdvertising(deviceName));
+    }
+
+    private void startAdvertising(String deviceName) {
         if(!bluetoothAdapter.isEnabled()) return;
         bluetoothAdapter.setName(deviceName);
 
@@ -73,16 +82,18 @@ public class Peripheral {
                 //.addServiceData(new ParcelUuid(GameProfile.GAME_SERVICE), new byte[] {(byte)deviceNum})
                 .build();
 
-        peripheralThreadHandler.postDelayed(() -> {
-            stopAdvertising();
-        }, 30 * 1000);
+        bleHandler.postDelayed(this::stopAdvertising, ADVERTISE_TIMEOUT_MILLIS);
 
         advertiser.startAdvertising(advertiseSettings, advertiseData, advertiseCallback);
 
         Log.i(TAG, "Peripheral Start Advertise");
     }
 
-    public void stopAdvertising() {
+    public void requestStopAdvertising() {
+        bleHandler.post(this::stopAdvertising);
+    }
+
+    private void stopAdvertising() {
         BluetoothLeAdvertiser advertiser = bluetoothAdapter.getBluetoothLeAdvertiser();
         if(advertiser == null) return;
         advertiser.stopAdvertising(advertiseCallback);
@@ -104,6 +115,10 @@ public class Peripheral {
         }
     };
 
+    public void requestStartGattServer() {
+        bleHandler.post(this::startGattServer);
+    }
+
     private void startGattServer() {
         bluetoothGattServer = bluetoothManager.openGattServer(UnityContext.getContext(), gattServerCallback);
         if (bluetoothGattServer == null) return;
@@ -112,6 +127,10 @@ public class Peripheral {
         bluetoothGattServer.addService(GameProfile.getService());
 
         Log.i(TAG, "Peripheral Start GattServer");
+    }
+
+    public void requestStopGattServer() {
+        bleHandler.post(this::stopGattServer);
     }
 
     private void stopGattServer() {
@@ -127,26 +146,7 @@ public class Peripheral {
         @Override
         public void onConnectionStateChange(BluetoothDevice device, int status, int newState) {
             super.onConnectionStateChange(device, status, newState);
-
-            if (status == BluetoothGatt.GATT_FAILURE) {
-                Log.i(TAG, "GATT Failure, status : " + status);
-                return;
-            }
-
-            switch(newState) {
-                case BluetoothProfile.STATE_CONNECTED :
-                    centralDevice = device;
-                    listener.onDeviceConnected(device.getName());
-
-                    Log.i(TAG, "Connect : " + device.getAddress());
-                    break;
-                case BluetoothProfile.STATE_DISCONNECTED :
-                    centralDevice = null;
-                    listener.onDeviceDisconnected(device.getName());
-
-                    Log.i(TAG, "Disconnect : " + device.getAddress());
-                    break;
-            }
+            bleHandler.post(() -> handleConnectionStateChange(device, status, newState));
         }
 
         @Override
@@ -163,11 +163,9 @@ public class Peripheral {
             super.onCharacteristicWriteRequest(device, requestId, characteristic, preparedWrite, responseNeeded, offset, value);
             Log.i(TAG, "onCharacteristicWriteRequest");
 
-            BluetoothGattCharacteristic ownDeviceCharacteristic = GameProfile.getService().getCharacteristic(characteristic.getUuid());
-            ownDeviceCharacteristic.setValue(value);
+            bleHandler.post(() -> handleReceivedData(device, characteristic, value));
 
-            listener.onDataReceived(device.getName(), value);
-
+            // 응답은 큐를 거치지 않고 바로 보낸다. 늦으면 Central의 다음 쓰기가 그만큼 기다린다
             bluetoothGattServer.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null);
         }
 
@@ -184,7 +182,41 @@ public class Peripheral {
         }
     };
 
+    // 서버 콜백은 바인더 스레드에서 오므로 bleHandler로 넘겨 처리한다
+    private void handleConnectionStateChange(BluetoothDevice device, int status, int newState) {
+        if (status == BluetoothGatt.GATT_FAILURE) {
+            Log.i(TAG, "GATT Failure, status : " + status);
+            return;
+        }
+
+        switch(newState) {
+            case BluetoothProfile.STATE_CONNECTED :
+                centralDevice = device;
+                listener.onDeviceConnected(device.getName());
+
+                Log.i(TAG, "Connect : " + device.getAddress());
+                break;
+            case BluetoothProfile.STATE_DISCONNECTED :
+                centralDevice = null;
+                listener.onDeviceDisconnected(device.getName());
+
+                Log.i(TAG, "Disconnect : " + device.getAddress());
+                break;
+        }
+    }
+
+    private void handleReceivedData(BluetoothDevice device, BluetoothGattCharacteristic characteristic, byte[] value) {
+        BluetoothGattCharacteristic ownDeviceCharacteristic = GameProfile.getService().getCharacteristic(characteristic.getUuid());
+        ownDeviceCharacteristic.setValue(value);
+
+        listener.onDataReceived(device.getName(), value);
+    }
+
     //P -> C 송신
+    public void requestIndicate(byte[] data) {
+        bleHandler.post(() -> indicate(data));
+    }
+
     private void indicate(byte[] data) {
         BluetoothDevice device = centralDevice;
 

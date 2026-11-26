@@ -17,6 +17,7 @@ import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelUuid;
 import android.util.Log;
 
@@ -26,6 +27,7 @@ import java.util.HashMap;
 public class Central {
 
     private static final String TAG = "OpenEnding";
+    private static final long SCAN_TIMEOUT_MILLIS = 2 * 60 * 1000;
 
     private static Central _instance;
 
@@ -38,7 +40,8 @@ public class Central {
 
     private BluetoothManager bluetoothManager;
     private BluetoothAdapter bluetoothAdapter;
-    private Handler centralThreadHandler;
+    // Unity 요청과 BLE 콜백이 모두 이 큐를 거쳐 안드로이드 메인 스레드에서 차례로 실행된다
+    private final Handler bleHandler = new Handler(Looper.getMainLooper());
 
     private ArrayList<BluetoothDevice> scanResults = new ArrayList<BluetoothDevice>();
     private HashMap<String, BluetoothGatt> connectedGATT = new HashMap();
@@ -49,10 +52,13 @@ public class Central {
         this.listener = listener;
     }
 
-    public void initBluetoothSystem() {
+    public void requestInitBluetoothSystem() {
+        bleHandler.post(this::initBluetoothSystem);
+    }
+
+    private void initBluetoothSystem() {
         bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
         bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
-        centralThreadHandler = new Handler();
 
         for(BluetoothGatt gatt : connectedGATT.values()) {
             gatt.disconnect();
@@ -63,7 +69,11 @@ public class Central {
         Log.i(TAG, "Init BluetoothLE System");
     }
 
-    public void startScanning(String deviceName) {
+    public void requestStartScanning(String deviceName) {
+        bleHandler.post(() -> startScanning(deviceName));
+    }
+
+    private void startScanning(String deviceName) {
         if (!bluetoothAdapter.isEnabled()) return;
         bluetoothAdapter.setName(deviceName);
 
@@ -82,16 +92,18 @@ public class Central {
 
         scanResults.clear();
 
-        centralThreadHandler.postDelayed(() -> {
-            scanner.stopScan(scanCallback);
-        }, 2 * 60 * 1000);
+        bleHandler.postDelayed(this::stopScanning, SCAN_TIMEOUT_MILLIS);
 
         scanner.startScan(scanFilters, scanSettings, scanCallback);
 
         Log.i(TAG, "Central Start Scan");
     }
 
-    public void stopScanning() {
+    public void requestStopScanning() {
+        bleHandler.post(this::stopScanning);
+    }
+
+    private void stopScanning() {
         BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
         scanner.stopScan(scanCallback);
 
@@ -109,7 +121,8 @@ public class Central {
 
             BluetoothDevice device = result.getDevice();
             scanResults.add(device);
-            device.connectGatt(UnityContext.getContext(), false, bluetoothGattCallBack);
+            // 콜백을 bleHandler 스레드에서 받고, Classic이 아닌 LE로만 연결한다
+            device.connectGatt(UnityContext.getContext(), false, bluetoothGattCallBack, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, bleHandler);
 
             Log.i(TAG, "Scan Target Found : " + result.getDevice().getAddress());
         }
@@ -247,7 +260,11 @@ public class Central {
         }
     };
 
-    public void requestMtu(int mtu) {
+    public void requestChangeMtu(int mtu) {
+        bleHandler.post(() -> changeMtu(mtu));
+    }
+
+    private void changeMtu(int mtu) {
         if(mtu > 512) mtu = 512;
 
         for(BluetoothGatt gatt : connectedGATT.values()) {
@@ -258,7 +275,11 @@ public class Central {
     }
 
     //C->P 송신
-    public void write(String deviceName, byte[] data) {
+    public void requestWrite(String deviceName, byte[] data) {
+        bleHandler.post(() -> write(deviceName, data));
+    }
+
+    private void write(String deviceName, byte[] data) {
         BluetoothGatt gatt = connectedGATT.get(deviceName);
         BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);
         BluetoothGattCharacteristic characteristic = service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
