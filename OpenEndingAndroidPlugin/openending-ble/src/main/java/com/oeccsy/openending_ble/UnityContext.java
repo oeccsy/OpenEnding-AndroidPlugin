@@ -6,12 +6,16 @@ import android.content.Context;
 import com.unity3d.player.UnityPlayer;
 
 // Unity 액티비티와 컨텍스트를 꺼내는 곳
-final class UnityContext {
-    static Activity getActivity() {
+public final class UnityContext {
+    // static 메서드만 쓰므로 객체를 만들지 않는다
+    private UnityContext() {
+    }
+
+    public static Activity getActivity() {
         return UnityPlayer.currentActivity;
     }
 
-    static Context getContext() {
+    public static Context getContext() {
         Activity activity = UnityPlayer.currentActivity;
         return activity.getApplicationContext();
     }
