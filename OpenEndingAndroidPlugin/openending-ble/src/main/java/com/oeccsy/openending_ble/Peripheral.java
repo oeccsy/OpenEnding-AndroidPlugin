@@ -111,6 +111,8 @@ public class Peripheral {
         @Override
         public void onStartFailure(int errorCode) {
             super.onStartFailure(errorCode);
+            listener.onAdvertiseFailed(errorCode);
+
             Log.i(TAG, "Peripheral Start Fail : " + errorCode);
         }
     };
@@ -121,7 +123,10 @@ public class Peripheral {
 
     private void startGattServer() {
         bluetoothGattServer = bluetoothManager.openGattServer(UnityContext.getContext(), gattServerCallback);
-        if (bluetoothGattServer == null) return;
+        if (bluetoothGattServer == null) {
+            Log.i(TAG, "GattServer 열기 실패");
+            return;
+        }
 
         bluetoothGattServer.clearServices();
         bluetoothGattServer.addService(GameProfile.getService());
@@ -184,7 +189,11 @@ public class Peripheral {
 
     // 서버 콜백은 바인더 스레드에서 오므로 bleHandler로 넘겨 처리한다
     private void handleConnectionStateChange(BluetoothDevice device, int status, int newState) {
-        if (status == BluetoothGatt.GATT_FAILURE) {
+        // 성공(0)이 아니면 모두 실패로 보고 연결을 정리한다
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            centralDevice = null;
+            listener.onDeviceDisconnected(device.getName(), status);
+
             Log.i(TAG, "GATT Failure, status : " + status);
             return;
         }
@@ -198,7 +207,7 @@ public class Peripheral {
                 break;
             case BluetoothProfile.STATE_DISCONNECTED :
                 centralDevice = null;
-                listener.onDeviceDisconnected(device.getName());
+                listener.onDeviceDisconnected(device.getName(), status);
 
                 Log.i(TAG, "Disconnect : " + device.getAddress());
                 break;
@@ -219,11 +228,18 @@ public class Peripheral {
     // Peripheral -> Central 송신
     private void indicate(byte[] data) {
         BluetoothDevice device = centralDevice;
+        // 막 끊긴 경우. Unity는 끊김 이벤트로 이미 알고 있다
+        if (device == null) {
+            Log.i(TAG, "indicate 건너뜀, 연결된 Central 없음");
+            return;
+        }
 
         BluetoothGattCharacteristic characteristic = bluetoothGattServer.getService(GameProfile.GAME_SERVICE).getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
         characteristic.setValue(data);
 
-        bluetoothGattServer.notifyCharacteristicChanged(device, characteristic, true);
+        // 이전 indicate가 끝나기 전이면 false가 나오고 데이터가 버려진다. 송신 큐(A2)에서 해결한다
+        boolean isRequested = bluetoothGattServer.notifyCharacteristicChanged(device, characteristic, true);
+        if (!isRequested) Log.i(TAG, "indicate 거절됨");
 
         Log.i(TAG, "indicate");
     }

@@ -130,8 +130,9 @@ public class Central {
         @Override
         public void onScanFailed(int errorCode) {
             super.onScanFailed(errorCode);
+            listener.onScanFailed(errorCode);
 
-            Log.i(TAG, "Scan Fail");
+            Log.i(TAG, "Scan Fail : " + errorCode);
         }
     };
 
@@ -154,11 +155,11 @@ public class Central {
         @Override
         public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
             super.onConnectionStateChange(gatt, status, newState);
-
-            if (status == BluetoothGatt.GATT_FAILURE) {
+            
+            if (status != BluetoothGatt.GATT_SUCCESS) {
                 gatt.close();
                 connectedGATT.remove(gatt.getDevice().getName());
-                listener.onDeviceDisconnected(gatt.getDevice().getName());
+                listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
 
                 Log.i(TAG, "GATT Failure, status : " + status);
                 return;
@@ -174,7 +175,7 @@ public class Central {
                 case BluetoothProfile.STATE_DISCONNECTED :
                     gatt.close();
                     connectedGATT.remove(gatt.getDevice().getName());
-                    listener.onDeviceDisconnected(gatt.getDevice().getName());
+                    listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
 
                     Log.i(TAG, "Disconnect : " + gatt.getDevice().getName());
                     break;
@@ -198,6 +199,8 @@ public class Central {
                     Log.i(TAG, "descriptor 설정 : " + gatt.getDevice().getName());
                     break;
                 default:
+                    // 반쯤 연결된 채로 남지 않게 끊는다. 끊김 콜백에서 정리된다
+                    gatt.disconnect();
                     Log.i(TAG, "service 발견 실패 : " + gatt.getDevice().getName());
                     break;
             }
@@ -213,6 +216,7 @@ public class Central {
                     Log.i(TAG, "descriptor 설정 완료 : " + gatt.getDevice().getName());
                     break;
                 default:
+                    gatt.disconnect();
                     Log.i(TAG, "descriptor 설정 실패 : " + gatt.getDevice().getName());
                     break;
             }
@@ -281,12 +285,20 @@ public class Central {
     // Central -> Peripheral 송신
     private void write(String deviceName, byte[] data) {
         BluetoothGatt gatt = connectedGATT.get(deviceName);
+        // 막 끊긴 기기로 보내려는 경우. Unity는 끊김 이벤트로 이미 알고 있다
+        if (gatt == null) {
+            Log.i(TAG, "Write 건너뜀, 연결되지 않은 기기 : " + deviceName);
+            return;
+        }
+
         BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);
         BluetoothGattCharacteristic characteristic = service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
 
         characteristic.setValue(data);
         characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
 
-        gatt.writeCharacteristic(characteristic);
+        // 이전 쓰기가 끝나기 전이면 false가 나오고 데이터가 버려진다. 송신 큐(A2)에서 해결한다
+        boolean isRequested = gatt.writeCharacteristic(characteristic);
+        if (!isRequested) Log.i(TAG, "Write 거절됨 : " + deviceName);
     }
 }
