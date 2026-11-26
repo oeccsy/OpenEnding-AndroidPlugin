@@ -29,14 +29,7 @@ public class Central {
     private static final String TAG = "OpenEnding";
     private static final long SCAN_TIMEOUT_MILLIS = 2 * 60 * 1000;
 
-    private static Central _instance;
-
-    public static Central getInstance() {
-        if (_instance == null) {
-            _instance = new Central();
-        }
-        return _instance;
-    }
+    private static Central instance;
 
     private BluetoothManager bluetoothManager;
     private BluetoothAdapter bluetoothAdapter;
@@ -46,6 +39,13 @@ public class Central {
     private ArrayList<BluetoothDevice> scanResults = new ArrayList<BluetoothDevice>();
     private HashMap<String, BluetoothGatt> connectedGATT = new HashMap();
     private BleEventListener listener;
+
+    public static Central getInstance() {
+        if (instance == null) {
+            instance = new Central();
+        }
+        return instance;
+    }
 
     // C#이 이벤트를 받으려고 등록한다
     public void setListener(BleEventListener listener) {
@@ -274,11 +274,11 @@ public class Central {
         Log.i(TAG, "Try Set MTU : " + mtu);
     }
 
-    //C->P 송신
     public void requestWrite(String deviceName, byte[] data) {
         bleHandler.post(() -> write(deviceName, data));
     }
 
+    // Central -> Peripheral 송신
     private void write(String deviceName, byte[] data) {
         BluetoothGatt gatt = connectedGATT.get(deviceName);
         BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);

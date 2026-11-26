@@ -12,15 +12,10 @@ import java.util.ArrayList;
 public class BluetoothLEUtils {
 
     private static final String TAG = "OpenEnding";
+    private static final int REQUEST_PERMISSION_CODE = 1030;
+    private static final int REQUEST_PERMISSION_CODE_S = 1031;
 
-    private static BluetoothLEUtils _instance;
-
-    public static BluetoothLEUtils getInstance() {
-        if (_instance == null) {
-            _instance = new BluetoothLEUtils();
-        }
-        return _instance;
-    }
+    private static BluetoothLEUtils instance;
 
     private String[] permissions = new String[] {
             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -39,8 +34,12 @@ public class BluetoothLEUtils {
             Manifest.permission.BLUETOOTH_CONNECT
     };
 
-    private static final int REQUEST_PERMISSION_CODE = 1030;
-    private static final int REQUEST_PERMISSION_CODE_S = 1031;
+    public static BluetoothLEUtils getInstance() {
+        if (instance == null) {
+            instance = new BluetoothLEUtils();
+        }
+        return instance;
+    }
 
     public boolean isBluetoothLEFeatureExist() {
         BluetoothAdapter tempBluetoothLEAdapter = BluetoothAdapter.getDefaultAdapter();

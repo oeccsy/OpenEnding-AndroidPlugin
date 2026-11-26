@@ -26,14 +26,7 @@ public class Peripheral {
     private static final String TAG = "OpenEnding";
     private static final long ADVERTISE_TIMEOUT_MILLIS = 30 * 1000;
 
-    private static Peripheral _instance;
-
-    public static Peripheral getInstance() {
-        if (_instance == null) {
-            _instance = new Peripheral();
-        }
-        return _instance;
-    }
+    private static Peripheral instance;
 
     private BluetoothManager bluetoothManager;
     private BluetoothAdapter bluetoothAdapter;
@@ -42,7 +35,14 @@ public class Peripheral {
     private BluetoothGattServer bluetoothGattServer;
     private BluetoothDevice centralDevice;
     private BleEventListener listener;
-    
+
+    public static Peripheral getInstance() {
+        if (instance == null) {
+            instance = new Peripheral();
+        }
+        return instance;
+    }
+
     public void setListener(BleEventListener listener) {
         this.listener = listener;
     }
@@ -212,11 +212,11 @@ public class Peripheral {
         listener.onDataReceived(device.getName(), value);
     }
 
-    //P -> C 송신
     public void requestIndicate(byte[] data) {
         bleHandler.post(() -> indicate(data));
     }
 
+    // Peripheral -> Central 송신
     private void indicate(byte[] data) {
         BluetoothDevice device = centralDevice;
 
