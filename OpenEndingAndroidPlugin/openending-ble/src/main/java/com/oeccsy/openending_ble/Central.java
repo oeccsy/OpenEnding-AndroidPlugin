@@ -27,7 +27,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 
-public class Central extends Plugin {
+public class Central {
+
+    private static final String TAG = "OpenEnding";
 
     private static Central _instance;
 
@@ -46,7 +48,7 @@ public class Central extends Plugin {
     private HashMap<String, BluetoothGatt> connectedGATT = new HashMap();
 
     public void initBluetoothSystem() {
-        bluetoothManager = (BluetoothManager) _context.getSystemService(BLUETOOTH_SERVICE);
+        bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
         bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
         centralThreadHandler = new Handler();
 
@@ -56,7 +58,7 @@ public class Central extends Plugin {
         }
         connectedGATT.clear();
 
-        Log.i("OpenEnding", "Init BluetoothLE System");
+        Log.i(TAG, "Init BluetoothLE System");
     }
 
     public void startScanning(String deviceName) {
@@ -84,15 +86,14 @@ public class Central extends Plugin {
 
         scanner.startScan(scanFilters, scanSettings, scanCallback);
 
-        Log.i("OpenEnding", "Central Start Scan");
-        AndroidUtils.toast("Scan 시작");
+        Log.i(TAG, "Central Start Scan");
     }
 
     public void stopScanning() {
         BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
         scanner.stopScan(scanCallback);
 
-        Log.i("OpenEnding", "Central Stop Scan");
+        Log.i(TAG, "Central Stop Scan");
     }
 
     private final ScanCallback scanCallback = new ScanCallback() {
@@ -106,16 +107,16 @@ public class Central extends Plugin {
 
             BluetoothDevice device = result.getDevice();
             scanResults.add(device);
-            device.connectGatt(_context, false, bluetoothGattCallBack);
+            device.connectGatt(UnityContext.getContext(), false, bluetoothGattCallBack);
 
-            Log.i("OpenEnding", "Scan Target Found : " + result.getDevice().getAddress());
+            Log.i(TAG, "Scan Target Found : " + result.getDevice().getAddress());
         }
 
         @Override
         public void onScanFailed(int errorCode) {
             super.onScanFailed(errorCode);
 
-            Log.i("OpenEnding", "Scan Fail");
+            Log.i(TAG, "Scan Fail");
         }
     };
 
@@ -127,10 +128,10 @@ public class Central extends Plugin {
 
             switch(status) {
                 case BluetoothGatt.GATT_SUCCESS:
-                    Log.i("OpenEnding", "mtu 변경 성공 : " + mtu);
+                    Log.i(TAG, "mtu 변경 성공 : " + mtu);
                     break;
                 default:
-                    Log.i("OpenEnding", "mtu 변경 실패 : " + mtu);
+                    Log.i(TAG, "mtu 변경 실패 : " + mtu);
                     break;
             }
         }
@@ -144,8 +145,7 @@ public class Central extends Plugin {
                 connectedGATT.remove(gatt.getDevice().getName());
                 UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceDisconnected", gatt.getDevice().getName());
 
-                Log.i("OpenEnding", "GATT Failure, status : " + status);
-                AndroidUtils.toast("GATT FAILURE");
+                Log.i(TAG, "GATT Failure, status : " + status);
                 return;
             }
 
@@ -154,14 +154,14 @@ public class Central extends Plugin {
                     gatt.discoverServices();
                     connectedGATT.put(gatt.getDevice().getName(), gatt);
 
-                    Log.i("OpenEnding", "Connect : " + gatt.getDevice().getName());
+                    Log.i(TAG, "Connect : " + gatt.getDevice().getName());
                     break;
                 case BluetoothProfile.STATE_DISCONNECTED :
                     gatt.close();
                     connectedGATT.remove(gatt.getDevice().getName());
                     UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceDisconnected", gatt.getDevice().getName());
 
-                    Log.i("OpenEnding", "Disconnect : " + gatt.getDevice().getName());
+                    Log.i(TAG, "Disconnect : " + gatt.getDevice().getName());
                     break;
             }
         }
@@ -170,7 +170,7 @@ public class Central extends Plugin {
 
             switch(status) {
                 case BluetoothGatt.GATT_SUCCESS:
-                    Log.i("OpenEnding", "service 발견 성공 : " + gatt.getDevice().getName());
+                    Log.i(TAG, "service 발견 성공 : " + gatt.getDevice().getName());
 
                     BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);
                     BluetoothGattCharacteristic characteristic = service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
@@ -180,10 +180,10 @@ public class Central extends Plugin {
                     descriptor.setValue(BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
                     gatt.writeDescriptor(descriptor);
 
-                    Log.i("OpenEnding", "descriptor 설정 : " + gatt.getDevice().getName());
+                    Log.i(TAG, "descriptor 설정 : " + gatt.getDevice().getName());
                     break;
                 default:
-                    Log.i("OpenEnding", "service 발견 실패 : " + gatt.getDevice().getName());
+                    Log.i(TAG, "service 발견 실패 : " + gatt.getDevice().getName());
                     break;
             }
         }
@@ -195,10 +195,10 @@ public class Central extends Plugin {
             switch(status) {
                 case BluetoothGatt.GATT_SUCCESS:
                     UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceConnected", gatt.getDevice().getName());
-                    Log.i("OpenEnding", "descriptor 설정 완료 : " + gatt.getDevice().getName());
+                    Log.i(TAG, "descriptor 설정 완료 : " + gatt.getDevice().getName());
                     break;
                 default:
-                    Log.i("OpenEnding", "descriptor 설정 실패 : " + gatt.getDevice().getName());
+                    Log.i(TAG, "descriptor 설정 실패 : " + gatt.getDevice().getName());
                     break;
             }
         }
@@ -207,7 +207,7 @@ public class Central extends Plugin {
         @Override
         public void onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
             super.onCharacteristicChanged(gatt, characteristic);
-            Log.i("OpenEnding", "onCharacteristicChanged");
+            Log.i(TAG, "onCharacteristicChanged");
 
             byte[] data = characteristic.getValue();
 
@@ -219,13 +219,13 @@ public class Central extends Plugin {
         public void onCharacteristicWrite(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
             super.onCharacteristicWrite(gatt, characteristic, status);
 
-            Log.i("OpenEnding", "onCharacteristicWrite  : " + status);
+            Log.i(TAG, "onCharacteristicWrite  : " + status);
             switch(status) {
                 case BluetoothGatt.GATT_SUCCESS :
-                    Log.i("OpenEnding", "Write Success : " + gatt.getDevice().getAddress());
+                    Log.i(TAG, "Write Success : " + gatt.getDevice().getAddress());
                     break;
                 case BluetoothGatt.GATT_FAILURE :
-                    Log.i("OpenEnding", "Write Fail : " + gatt.getDevice().getAddress());
+                    Log.i(TAG, "Write Fail : " + gatt.getDevice().getAddress());
                     break;
             }
         }
@@ -233,14 +233,14 @@ public class Central extends Plugin {
         @Override
         public void onCharacteristicRead(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
             super.onCharacteristicRead(gatt, characteristic, status);
-            Log.i("OpenEnding", "Read Success : " + characteristic.getValue());
+            Log.i(TAG, "Read Success : " + characteristic.getValue());
 
             switch(status) {
                 case BluetoothGatt.GATT_SUCCESS :
-                    Log.i("OpenEnding", "Read Success : " + gatt.getDevice().getAddress());
+                    Log.i(TAG, "Read Success : " + gatt.getDevice().getAddress());
                     break;
                 case BluetoothGatt.GATT_FAILURE :
-                    Log.i("OpenEnding", "Read Fail : " + gatt.getDevice().getAddress());
+                    Log.i(TAG, "Read Fail : " + gatt.getDevice().getAddress());
                     break;
             }
         }
@@ -253,7 +253,7 @@ public class Central extends Plugin {
             gatt.requestMtu(mtu);
         }
 
-        Log.i("OpenEnding", "Try Set MTU : " + mtu);
+        Log.i(TAG, "Try Set MTU : " + mtu);
     }
 
     //C->P 송신

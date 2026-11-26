@@ -5,10 +5,13 @@ import android.bluetooth.BluetoothAdapter;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.util.Log;
 
 import java.util.ArrayList;
 
-public class BluetoothLEUtils extends Plugin {
+public class BluetoothLEUtils {
+
+    private static final String TAG = "OpenEnding";
 
     private static BluetoothLEUtils _instance;
 
@@ -42,13 +45,13 @@ public class BluetoothLEUtils extends Plugin {
     public boolean isBluetoothLEFeatureExist() {
         BluetoothAdapter tempBluetoothLEAdapter = BluetoothAdapter.getDefaultAdapter();
 
-        if (tempBluetoothLEAdapter != null && _context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
-            AndroidUtils.toast("BLE Supported");
+        if (tempBluetoothLEAdapter != null && UnityContext.getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
+            Log.i(TAG, "BLE Supported");
             return true;
         }
         else
         {
-            AndroidUtils.toast("BLE not Supported");
+            Log.i(TAG, "BLE not Supported");
             return false;
         }
     }
@@ -56,13 +59,13 @@ public class BluetoothLEUtils extends Plugin {
     public boolean hasBluetoothLEPermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             for (String permission : permissionsApi31) {
-                if (_context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                if (UnityContext.getContext().checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
                     return false;
                 }
             }
         } else {
             for (String permission : permissionsApi31) {
-                if (_context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                if (UnityContext.getContext().checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
                     return false;
                 }
             }
@@ -84,16 +87,16 @@ public class BluetoothLEUtils extends Plugin {
 
     public void requestPermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            _activity.requestPermissions(permissionsApi31, REQUEST_PERMISSION_CODE_S);
+            UnityContext.getActivity().requestPermissions(permissionsApi31, REQUEST_PERMISSION_CODE_S);
         } else {
-            _activity.requestPermissions(permissionsApi31, REQUEST_PERMISSION_CODE);
+            UnityContext.getActivity().requestPermissions(permissionsApi31, REQUEST_PERMISSION_CODE);
         }
-        AndroidUtils.toast("Bluetooth 권한 요청 완료");
+        Log.i(TAG, "Bluetooth 권한 요청 완료");
     }
 
 //    public void requestEnableBluetoothLE() {
 //        Intent enableBluetoothIntent = new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE);
-//        _context.startActivityForResult(enableBluetoothIntent, REQUEST_PERMISSION_CODE);
+//        UnityContext.getContext().startActivityForResult(enableBluetoothIntent, REQUEST_PERMISSION_CODE);
 //        AndroidUtils.toast("permission request done!");
 //    }
 }

@@ -24,7 +24,9 @@ import com.unity3d.player.UnityPlayer;
 
 import java.util.Arrays;
 
-public class Peripheral extends Plugin {
+public class Peripheral {
+
+    private static final String TAG = "OpenEnding";
 
     private static Peripheral _instance;
 
@@ -43,11 +45,11 @@ public class Peripheral extends Plugin {
     private BluetoothDevice centralDevice;
 
     public void initBluetoothSystem() {
-        bluetoothManager = (BluetoothManager) _context.getSystemService(BLUETOOTH_SERVICE);
+        bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
         bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
         peripheralThreadHandler = new Handler();
 
-        Log.i("OpenEnding", "Init BluetoothLE System");
+        Log.i(TAG, "Init BluetoothLE System");
     }
 
     public void startAdvertising(String deviceName) {
@@ -76,8 +78,7 @@ public class Peripheral extends Plugin {
 
         advertiser.startAdvertising(advertiseSettings, advertiseData, advertiseCallback);
 
-        Log.i("OpenEnding", "Peripheral Start Advertise");
-        AndroidUtils.toast("Advertise 시작");
+        Log.i(TAG, "Peripheral Start Advertise");
     }
 
     public void stopAdvertising() {
@@ -85,31 +86,31 @@ public class Peripheral extends Plugin {
         if(advertiser == null) return;
         advertiser.stopAdvertising(advertiseCallback);
 
-        Log.i("OpenEnding", "Peripheral Stop Advertise");
+        Log.i(TAG, "Peripheral Stop Advertise");
     }
 
     private AdvertiseCallback advertiseCallback = new AdvertiseCallback() {
         @Override
         public void onStartSuccess(AdvertiseSettings settingsInEffect) {
             super.onStartSuccess(settingsInEffect);
-            Log.i("OpenEnding", "Peripheral Start Success");
+            Log.i(TAG, "Peripheral Start Success");
         }
 
         @Override
         public void onStartFailure(int errorCode) {
             super.onStartFailure(errorCode);
-            Log.i("OpenEnding", "Peripheral Start Fail : " + errorCode);
+            Log.i(TAG, "Peripheral Start Fail : " + errorCode);
         }
     };
 
     private void startGattServer() {
-        bluetoothGattServer = bluetoothManager.openGattServer(_context, gattServerCallback);
+        bluetoothGattServer = bluetoothManager.openGattServer(UnityContext.getContext(), gattServerCallback);
         if (bluetoothGattServer == null) return;
 
         bluetoothGattServer.clearServices();
         bluetoothGattServer.addService(GameProfile.getService());
 
-        Log.i("OpenEnding", "Peripheral Start GattServer");
+        Log.i(TAG, "Peripheral Start GattServer");
     }
 
     private void stopGattServer() {
@@ -117,7 +118,7 @@ public class Peripheral extends Plugin {
 
         bluetoothGattServer.close();
 
-        Log.i("OpenEnding", "Peripheral Stop GattServer");
+        Log.i(TAG, "Peripheral Stop GattServer");
     }
 
     private BluetoothGattServerCallback gattServerCallback = new BluetoothGattServerCallback() {
@@ -127,8 +128,7 @@ public class Peripheral extends Plugin {
             super.onConnectionStateChange(device, status, newState);
 
             if (status == BluetoothGatt.GATT_FAILURE) {
-                Log.i("OpenEnding", "GATT Failure, status : " + status);
-                AndroidUtils.toast("GATT FAILURE");
+                Log.i(TAG, "GATT Failure, status : " + status);
                 return;
             }
 
@@ -137,22 +137,20 @@ public class Peripheral extends Plugin {
                     centralDevice = device;
                     UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceConnected", device.getName());
 
-                    AndroidUtils.toast(device.getName() + "연결 완료");
-                    Log.i("OpenEnding", "Connect : " + device.getAddress());
+                    Log.i(TAG, "Connect : " + device.getAddress());
                     break;
                 case BluetoothProfile.STATE_DISCONNECTED :
                     centralDevice = null;
                     UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceDisconnected", device.getName());
 
-                    AndroidUtils.toast(device.getName() + "연결 끊김");
-                    Log.i("OpenEnding", "Disconnect : " + device.getAddress());
+                    Log.i(TAG, "Disconnect : " + device.getAddress());
                     break;
             }
         }
 
         @Override
         public void onCharacteristicReadRequest(BluetoothDevice device, int requestId, int offset, BluetoothGattCharacteristic characteristic) {
-            Log.i("OpenEnding", "onCharacteristicReadRequest");
+            Log.i(TAG, "onCharacteristicReadRequest");
             String uuid = characteristic.getUuid().toString();
 
             bluetoothGattServer.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null);
@@ -162,7 +160,7 @@ public class Peripheral extends Plugin {
         @Override
         public void onCharacteristicWriteRequest(BluetoothDevice device, int requestId, BluetoothGattCharacteristic characteristic, boolean preparedWrite, boolean responseNeeded, int offset, byte[] value) {
             super.onCharacteristicWriteRequest(device, requestId, characteristic, preparedWrite, responseNeeded, offset, value);
-            Log.i("OpenEnding", "onCharacteristicWriteRequest");
+            Log.i(TAG, "onCharacteristicWriteRequest");
 
             BluetoothGattCharacteristic ownDeviceCharacteristic = GameProfile.getService().getCharacteristic(characteristic.getUuid());
             ownDeviceCharacteristic.setValue(value);
@@ -195,6 +193,6 @@ public class Peripheral extends Plugin {
 
         bluetoothGattServer.notifyCharacteristicChanged(device, characteristic, true);
 
-        Log.i("OpenEnding", "indicate");
+        Log.i(TAG, "indicate");
     }
 }
