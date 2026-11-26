@@ -18,13 +18,9 @@ import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.os.Handler;
 import android.os.ParcelUuid;
-import android.util.Base64;
 import android.util.Log;
 
-import com.unity3d.player.UnityPlayer;
-
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 
 public class Central {
@@ -46,6 +42,12 @@ public class Central {
 
     private ArrayList<BluetoothDevice> scanResults = new ArrayList<BluetoothDevice>();
     private HashMap<String, BluetoothGatt> connectedGATT = new HashMap();
+    private BleEventListener listener;
+
+    // C#이 이벤트를 받으려고 등록한다
+    public void setListener(BleEventListener listener) {
+        this.listener = listener;
+    }
 
     public void initBluetoothSystem() {
         bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
@@ -143,7 +145,7 @@ public class Central {
             if (status == BluetoothGatt.GATT_FAILURE) {
                 gatt.close();
                 connectedGATT.remove(gatt.getDevice().getName());
-                UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceDisconnected", gatt.getDevice().getName());
+                listener.onDeviceDisconnected(gatt.getDevice().getName());
 
                 Log.i(TAG, "GATT Failure, status : " + status);
                 return;
@@ -159,7 +161,7 @@ public class Central {
                 case BluetoothProfile.STATE_DISCONNECTED :
                     gatt.close();
                     connectedGATT.remove(gatt.getDevice().getName());
-                    UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceDisconnected", gatt.getDevice().getName());
+                    listener.onDeviceDisconnected(gatt.getDevice().getName());
 
                     Log.i(TAG, "Disconnect : " + gatt.getDevice().getName());
                     break;
@@ -194,7 +196,7 @@ public class Central {
 
             switch(status) {
                 case BluetoothGatt.GATT_SUCCESS:
-                    UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceConnected", gatt.getDevice().getName());
+                    listener.onDeviceConnected(gatt.getDevice().getName());
                     Log.i(TAG, "descriptor 설정 완료 : " + gatt.getDevice().getName());
                     break;
                 default:
@@ -211,8 +213,7 @@ public class Central {
 
             byte[] data = characteristic.getValue();
 
-            String encodedData = Base64.encodeToString(Arrays.copyOfRange(data, 0, data.length), 0);
-            UnityPlayer.UnitySendMessage("AndroidConnection", "OnDataReceive", encodedData);
+            listener.onDataReceived(gatt.getDevice().getName(), data);
         }
 
         @Override

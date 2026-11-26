@@ -17,12 +17,8 @@ import android.bluetooth.le.AdvertiseSettings;
 import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.os.Handler;
 import android.os.ParcelUuid;
-import android.util.Base64;
 import android.util.Log;
 
-import com.unity3d.player.UnityPlayer;
-
-import java.util.Arrays;
 
 public class Peripheral {
 
@@ -43,6 +39,11 @@ public class Peripheral {
 
     private BluetoothGattServer bluetoothGattServer;
     private BluetoothDevice centralDevice;
+    private BleEventListener listener;
+    
+    public void setListener(BleEventListener listener) {
+        this.listener = listener;
+    }
 
     public void initBluetoothSystem() {
         bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
@@ -135,13 +136,13 @@ public class Peripheral {
             switch(newState) {
                 case BluetoothProfile.STATE_CONNECTED :
                     centralDevice = device;
-                    UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceConnected", device.getName());
+                    listener.onDeviceConnected(device.getName());
 
                     Log.i(TAG, "Connect : " + device.getAddress());
                     break;
                 case BluetoothProfile.STATE_DISCONNECTED :
                     centralDevice = null;
-                    UnityPlayer.UnitySendMessage("AndroidConnection", "OnDeviceDisconnected", device.getName());
+                    listener.onDeviceDisconnected(device.getName());
 
                     Log.i(TAG, "Disconnect : " + device.getAddress());
                     break;
@@ -165,8 +166,7 @@ public class Peripheral {
             BluetoothGattCharacteristic ownDeviceCharacteristic = GameProfile.getService().getCharacteristic(characteristic.getUuid());
             ownDeviceCharacteristic.setValue(value);
 
-            String encodedData = Base64.encodeToString(Arrays.copyOfRange(value, 0, value.length), 0);
-            UnityPlayer.UnitySendMessage("AndroidConnection", "OnDataReceive", encodedData);
+            listener.onDataReceived(device.getName(), value);
 
             bluetoothGattServer.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null);
         }
