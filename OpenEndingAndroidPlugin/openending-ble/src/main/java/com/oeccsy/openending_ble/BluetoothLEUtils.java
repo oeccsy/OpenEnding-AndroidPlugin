@@ -13,7 +13,6 @@ public class BluetoothLEUtils {
 
     private static final String TAG = "OpenEnding";
     private static final int REQUEST_PERMISSION_CODE = 1030;
-    private static final int REQUEST_PERMISSION_CODE_S = 1031;
 
     private static BluetoothLEUtils instance;
 
@@ -24,11 +23,8 @@ public class BluetoothLEUtils {
             Manifest.permission.BLUETOOTH_ADMIN
     };
 
+    // manifest의 BLUETOOTH_SCAN에 neverForLocation을 붙여서 위치 권한이 필요 없다
     private String[] permissionsApi31 = new String[] {
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.BLUETOOTH,
-            Manifest.permission.BLUETOOTH_ADMIN,
             Manifest.permission.BLUETOOTH_ADVERTISE,
             Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.BLUETOOTH_CONNECT
@@ -55,18 +51,16 @@ public class BluetoothLEUtils {
         }
     }
 
+    // 안드로이드 12(API 31)부터 블루투스 권한이 바뀌었다
+    private String[] getRequiredPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return permissionsApi31;
+        return permissions;
+    }
+
     public boolean hasBluetoothLEPermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            for (String permission : permissionsApi31) {
-                if (UnityContext.getContext().checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
-                    return false;
-                }
-            }
-        } else {
-            for (String permission : permissionsApi31) {
-                if (UnityContext.getContext().checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
-                    return false;
-                }
+        for (String permission : getRequiredPermissions()) {
+            if (UnityContext.getContext().checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                return false;
             }
         }
 
@@ -85,11 +79,7 @@ public class BluetoothLEUtils {
     }
 
     public void requestPermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            UnityContext.getActivity().requestPermissions(permissionsApi31, REQUEST_PERMISSION_CODE_S);
-        } else {
-            UnityContext.getActivity().requestPermissions(permissionsApi31, REQUEST_PERMISSION_CODE);
-        }
+        UnityContext.getActivity().requestPermissions(getRequiredPermissions(), REQUEST_PERMISSION_CODE);
         Log.i(TAG, "Bluetooth 권한 요청 완료");
     }
 

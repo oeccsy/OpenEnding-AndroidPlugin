@@ -113,7 +113,7 @@ public class Central {
         scanFilters.add(scanFilter);
 
         ScanSettings scanSettings = new ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .build();
 
         bleHandler.removeCallbacks(stopScanningTask);
