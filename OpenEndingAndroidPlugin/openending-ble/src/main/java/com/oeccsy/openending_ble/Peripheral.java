@@ -34,6 +34,7 @@ public class Peripheral {
 
     private BluetoothGattServer bluetoothGattServer;
     private BluetoothDevice centralDevice;
+    private final SendQueue sendQueue = new SendQueue();
     private BleEventListener listener;
 
     public static Peripheral getInstance() {
@@ -181,6 +182,15 @@ public class Peripheral {
         }
 
         @Override
+        public void onNotificationSent(BluetoothDevice device, int status) {
+            super.onNotificationSent(device, status);
+            if (status != BluetoothGatt.GATT_SUCCESS) Log.i(TAG, "indicate 실패 : " + status);
+
+            // 실패한 데이터는 버리고 다음으로 넘어간다
+            bleHandler.post(Peripheral.this::sendNext);
+        }
+
+        @Override
         public void onDescriptorWriteRequest(BluetoothDevice device, int requestId, BluetoothGattDescriptor descriptor, boolean preparedWrite, boolean responseNeeded, int offset, byte[] value) {
             super.onDescriptorWriteRequest(device, requestId, descriptor, preparedWrite, responseNeeded, offset, value);
             bluetoothGattServer.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null);
@@ -191,6 +201,7 @@ public class Peripheral {
     private void handleConnectionStateChange(BluetoothDevice device, int status, int newState) {
         if (status != BluetoothGatt.GATT_SUCCESS) {
             centralDevice = null;
+            sendQueue.clear();
             listener.onDeviceDisconnected(device.getName(), status);
 
             Log.i(TAG, "GATT Failure, status : " + status);
@@ -200,12 +211,14 @@ public class Peripheral {
         switch(newState) {
             case BluetoothProfile.STATE_CONNECTED :
                 centralDevice = device;
+                sendQueue.clear();
                 listener.onDeviceConnected(device.getName());
 
                 Log.i(TAG, "Connect : " + device.getAddress());
                 break;
             case BluetoothProfile.STATE_DISCONNECTED :
                 centralDevice = null;
+                sendQueue.clear();
                 listener.onDeviceDisconnected(device.getName(), status);
 
                 Log.i(TAG, "Disconnect : " + device.getAddress());
@@ -226,18 +239,29 @@ public class Peripheral {
 
     // Peripheral -> Central 송신
     private void indicate(byte[] data) {
-        BluetoothDevice device = centralDevice;
-        if (device == null) {
+        if (centralDevice == null) {
             Log.i(TAG, "indicate 건너뜀, 연결된 Central 없음");
             return;
         }
 
+        sendQueue.add(data);
+        if (!sendQueue.isSending()) sendNext();
+    }
+
+    private void sendNext() {
+        byte[] data = sendQueue.poll();
+        if (data == null) return;
+
+        BluetoothDevice device = centralDevice;
         BluetoothGattCharacteristic characteristic = bluetoothGattServer.getService(GameProfile.GAME_SERVICE).getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
         characteristic.setValue(data);
 
-        // 이전 indicate가 진행 중이면 거절된다
         boolean isRequested = bluetoothGattServer.notifyCharacteristicChanged(device, characteristic, true);
-        if (!isRequested) Log.i(TAG, "indicate 거절됨");
+        if (!isRequested) {
+            Log.i(TAG, "indicate 거절됨");
+            sendNext();
+            return;
+        }
 
         Log.i(TAG, "indicate");
     }

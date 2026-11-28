@@ -43,6 +43,7 @@ public class Central {
     private HashMap<String, BluetoothGatt> connectedGATT = new HashMap();
     // 조각 크기(MTU - 3) 계산용
     private HashMap<String, Integer> mtuByDevice = new HashMap();
+    private HashMap<String, SendQueue> sendQueues = new HashMap<>();
     private BleEventListener listener;
 
     public static Central getInstance() {
@@ -69,6 +70,8 @@ public class Central {
             gatt.close();
         }
         connectedGATT.clear();
+        mtuByDevice.clear();
+        sendQueues.clear();
 
         Log.i(TAG, "Init BluetoothLE System");
     }
@@ -151,6 +154,7 @@ public class Central {
                 gatt.close();
                 connectedGATT.remove(gatt.getDevice().getName());
                 mtuByDevice.remove(gatt.getDevice().getName());
+                sendQueues.remove(gatt.getDevice().getName());
                 listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
 
                 Log.i(TAG, "GATT Failure, status : " + status);
@@ -160,6 +164,7 @@ public class Central {
             switch(newState) {
                 case BluetoothProfile.STATE_CONNECTED :
                     connectedGATT.put(gatt.getDevice().getName(), gatt);
+                    sendQueues.put(gatt.getDevice().getName(), new SendQueue());
                     // 요청이 거절되면 콜백이 오지 않으므로 바로 진행
                     boolean isRequested = gatt.requestMtu(REQUESTED_MTU);
                     if (!isRequested) {
@@ -173,6 +178,7 @@ public class Central {
                     gatt.close();
                     connectedGATT.remove(gatt.getDevice().getName());
                     mtuByDevice.remove(gatt.getDevice().getName());
+                    sendQueues.remove(gatt.getDevice().getName());
                     listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
 
                     Log.i(TAG, "Disconnect : " + gatt.getDevice().getName());
@@ -266,6 +272,9 @@ public class Central {
                     Log.i(TAG, "Write Fail : " + gatt.getDevice().getAddress());
                     break;
             }
+
+            // 실패한 데이터는 버리고 다음으로 넘어간다
+            sendNext(gatt.getDevice().getName());
         }
 
         @Override
@@ -290,20 +299,34 @@ public class Central {
 
     // Central -> Peripheral 송신
     private void write(String deviceName, byte[] data) {
-        BluetoothGatt gatt = connectedGATT.get(deviceName);
-        if (gatt == null) {
+        SendQueue queue = sendQueues.get(deviceName);
+        if (queue == null) {
             Log.i(TAG, "Write 건너뜀, 연결되지 않은 기기 : " + deviceName);
             return;
         }
 
+        queue.add(data);
+        if (!queue.isSending()) sendNext(deviceName);
+    }
+
+    private void sendNext(String deviceName) {
+        SendQueue queue = sendQueues.get(deviceName);
+        if (queue == null) return;
+
+        byte[] data = queue.poll();
+        if (data == null) return;
+
+        BluetoothGatt gatt = connectedGATT.get(deviceName);
         BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);
         BluetoothGattCharacteristic characteristic = service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
 
         characteristic.setValue(data);
         characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
 
-        // 이전 쓰기가 진행 중이면 거절된다
         boolean isRequested = gatt.writeCharacteristic(characteristic);
-        if (!isRequested) Log.i(TAG, "Write 거절됨 : " + deviceName);
+        if (!isRequested) {
+            Log.i(TAG, "Write 거절됨 : " + deviceName);
+            sendNext(deviceName);
+        }
     }
 }
