@@ -170,7 +170,7 @@ public class Peripheral {
 
             bleHandler.post(() -> handleReceivedData(device, characteristic, value));
 
-            // 응답은 큐를 거치지 않고 바로 보낸다. 늦으면 Central의 다음 쓰기가 그만큼 기다린다
+            // 응답은 큐를 거치지 않고 바로 보낸다
             bluetoothGattServer.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null);
         }
 
@@ -187,9 +187,8 @@ public class Peripheral {
         }
     };
 
-    // 서버 콜백은 바인더 스레드에서 오므로 bleHandler로 넘겨 처리한다
+    // 서버 콜백은 바인더 스레드라 bleHandler에서 처리한다
     private void handleConnectionStateChange(BluetoothDevice device, int status, int newState) {
-        // 성공(0)이 아니면 모두 실패로 보고 연결을 정리한다
         if (status != BluetoothGatt.GATT_SUCCESS) {
             centralDevice = null;
             listener.onDeviceDisconnected(device.getName(), status);
@@ -228,7 +227,6 @@ public class Peripheral {
     // Peripheral -> Central 송신
     private void indicate(byte[] data) {
         BluetoothDevice device = centralDevice;
-        // 막 끊긴 경우. Unity는 끊김 이벤트로 이미 알고 있다
         if (device == null) {
             Log.i(TAG, "indicate 건너뜀, 연결된 Central 없음");
             return;
@@ -237,7 +235,7 @@ public class Peripheral {
         BluetoothGattCharacteristic characteristic = bluetoothGattServer.getService(GameProfile.GAME_SERVICE).getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
         characteristic.setValue(data);
 
-        // 이전 indicate가 끝나기 전이면 false가 나오고 데이터가 버려진다. 송신 큐(A2)에서 해결한다
+        // 이전 indicate가 진행 중이면 거절된다
         boolean isRequested = bluetoothGattServer.notifyCharacteristicChanged(device, characteristic, true);
         if (!isRequested) Log.i(TAG, "indicate 거절됨");
 

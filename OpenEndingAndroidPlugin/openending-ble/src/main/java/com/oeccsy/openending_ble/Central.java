@@ -28,16 +28,21 @@ public class Central {
 
     private static final String TAG = "OpenEnding";
     private static final long SCAN_TIMEOUT_MILLIS = 2 * 60 * 1000;
+    // 데이터 512바이트 + 헤더 3바이트
+    private static final int REQUESTED_MTU = 517;
+    private static final int DEFAULT_MTU = 23;
 
     private static Central instance;
 
     private BluetoothManager bluetoothManager;
     private BluetoothAdapter bluetoothAdapter;
-    // Unity 요청과 BLE 콜백이 모두 이 큐를 거쳐 안드로이드 메인 스레드에서 차례로 실행된다
+    // BLE 작업을 메인 스레드에서 차례로 실행하는 큐
     private final Handler bleHandler = new Handler(Looper.getMainLooper());
 
     private ArrayList<BluetoothDevice> scanResults = new ArrayList<BluetoothDevice>();
     private HashMap<String, BluetoothGatt> connectedGATT = new HashMap();
+    // 조각 크기(MTU - 3) 계산용
+    private HashMap<String, Integer> mtuByDevice = new HashMap();
     private BleEventListener listener;
 
     public static Central getInstance() {
@@ -47,7 +52,6 @@ public class Central {
         return instance;
     }
 
-    // C#이 이벤트를 받으려고 등록한다
     public void setListener(BleEventListener listener) {
         this.listener = listener;
     }
@@ -121,7 +125,7 @@ public class Central {
 
             BluetoothDevice device = result.getDevice();
             scanResults.add(device);
-            // 콜백을 bleHandler 스레드에서 받고, Classic이 아닌 LE로만 연결한다
+            // LE로만 연결하고, 콜백은 bleHandler에서 받는다
             device.connectGatt(UnityContext.getContext(), false, bluetoothGattCallBack, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, bleHandler);
 
             Log.i(TAG, "Scan Target Found : " + result.getDevice().getAddress());
@@ -138,27 +142,15 @@ public class Central {
 
     private BluetoothGattCallback bluetoothGattCallBack = new BluetoothGattCallback() {
 
-        @Override
-        public void onMtuChanged(BluetoothGatt gatt, int mtu, int status) {
-            super.onMtuChanged(gatt, mtu, status);
-
-            switch(status) {
-                case BluetoothGatt.GATT_SUCCESS:
-                    Log.i(TAG, "mtu 변경 성공 : " + mtu);
-                    break;
-                default:
-                    Log.i(TAG, "mtu 변경 실패 : " + mtu);
-                    break;
-            }
-        }
-
+        // ① 연결됨 → MTU 변경 요청
         @Override
         public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
             super.onConnectionStateChange(gatt, status, newState);
-            
+
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 gatt.close();
                 connectedGATT.remove(gatt.getDevice().getName());
+                mtuByDevice.remove(gatt.getDevice().getName());
                 listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
 
                 Log.i(TAG, "GATT Failure, status : " + status);
@@ -167,14 +159,20 @@ public class Central {
 
             switch(newState) {
                 case BluetoothProfile.STATE_CONNECTED :
-                    gatt.discoverServices();
                     connectedGATT.put(gatt.getDevice().getName(), gatt);
+                    // 요청이 거절되면 콜백이 오지 않으므로 바로 진행
+                    boolean isRequested = gatt.requestMtu(REQUESTED_MTU);
+                    if (!isRequested) {
+                        mtuByDevice.put(gatt.getDevice().getName(), DEFAULT_MTU);
+                        gatt.discoverServices();
+                    }
 
                     Log.i(TAG, "Connect : " + gatt.getDevice().getName());
                     break;
                 case BluetoothProfile.STATE_DISCONNECTED :
                     gatt.close();
                     connectedGATT.remove(gatt.getDevice().getName());
+                    mtuByDevice.remove(gatt.getDevice().getName());
                     listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
 
                     Log.i(TAG, "Disconnect : " + gatt.getDevice().getName());
@@ -182,6 +180,27 @@ public class Central {
             }
         }
 
+        // ② MTU 변경 완료 → 서비스 탐색 요청 (실패해도 진행)
+        @Override
+        public void onMtuChanged(BluetoothGatt gatt, int mtu, int status) {
+            super.onMtuChanged(gatt, mtu, status);
+
+            switch(status) {
+                case BluetoothGatt.GATT_SUCCESS:
+                    mtuByDevice.put(gatt.getDevice().getName(), mtu);
+                    Log.i(TAG, "mtu 변경 성공 : " + mtu);
+                    break;
+                default:
+                    mtuByDevice.put(gatt.getDevice().getName(), DEFAULT_MTU);
+                    Log.i(TAG, "mtu 변경 실패, 기본 MTU로 진행 : " + status);
+                    break;
+            }
+
+            gatt.discoverServices();
+        }
+
+        // ③ 서비스 탐색 완료 → indicate 구독 요청
+        @Override
         public void onServicesDiscovered(BluetoothGatt gatt, int status) {
 
             switch(status) {
@@ -199,13 +218,14 @@ public class Central {
                     Log.i(TAG, "descriptor 설정 : " + gatt.getDevice().getName());
                     break;
                 default:
-                    // 반쯤 연결된 채로 남지 않게 끊는다. 끊김 콜백에서 정리된다
+                    // 반쯤 연결된 상태로 남지 않게 끊는다
                     gatt.disconnect();
                     Log.i(TAG, "service 발견 실패 : " + gatt.getDevice().getName());
                     break;
             }
         }
 
+        // ④ indicate 구독 완료 → Unity에 연결 알림
         @Override
         public void onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor, int status) {
             super.onDescriptorWrite(gatt, descriptor, status);
@@ -264,20 +284,6 @@ public class Central {
         }
     };
 
-    public void requestChangeMtu(int mtu) {
-        bleHandler.post(() -> changeMtu(mtu));
-    }
-
-    private void changeMtu(int mtu) {
-        if(mtu > 512) mtu = 512;
-
-        for(BluetoothGatt gatt : connectedGATT.values()) {
-            gatt.requestMtu(mtu);
-        }
-
-        Log.i(TAG, "Try Set MTU : " + mtu);
-    }
-
     public void requestWrite(String deviceName, byte[] data) {
         bleHandler.post(() -> write(deviceName, data));
     }
@@ -285,7 +291,6 @@ public class Central {
     // Central -> Peripheral 송신
     private void write(String deviceName, byte[] data) {
         BluetoothGatt gatt = connectedGATT.get(deviceName);
-        // 막 끊긴 기기로 보내려는 경우. Unity는 끊김 이벤트로 이미 알고 있다
         if (gatt == null) {
             Log.i(TAG, "Write 건너뜀, 연결되지 않은 기기 : " + deviceName);
             return;
@@ -297,7 +302,7 @@ public class Central {
         characteristic.setValue(data);
         characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
 
-        // 이전 쓰기가 끝나기 전이면 false가 나오고 데이터가 버려진다. 송신 큐(A2)에서 해결한다
+        // 이전 쓰기가 진행 중이면 거절된다
         boolean isRequested = gatt.writeCharacteristic(characteristic);
         if (!isRequested) Log.i(TAG, "Write 거절됨 : " + deviceName);
     }
