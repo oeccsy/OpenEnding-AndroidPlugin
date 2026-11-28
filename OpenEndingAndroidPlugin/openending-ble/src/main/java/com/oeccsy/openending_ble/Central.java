@@ -23,12 +23,13 @@ import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 
 public class Central {
 
     private static final String TAG = "OpenEnding";
     private static final long SCAN_TIMEOUT_MILLIS = 2 * 60 * 1000;
-    // 데이터 512바이트 + 헤더 3바이트
+    // 안드로이드 MTU 최대값
     private static final int REQUESTED_MTU = 517;
     private static final int DEFAULT_MTU = 23;
 
@@ -41,9 +42,11 @@ public class Central {
 
     private ArrayList<BluetoothDevice> scanResults = new ArrayList<BluetoothDevice>();
     private HashMap<String, BluetoothGatt> connectedGATT = new HashMap();
-    // 조각 크기(MTU - 3) 계산용
+    // 조각 크기(MTU - 3) 계산용ekdma
     private HashMap<String, Integer> mtuByDevice = new HashMap();
     private HashMap<String, SendQueue> sendQueues = new HashMap<>();
+    private HashMap<String, PacketMerger> packetMergers = new HashMap<>();
+    private final PacketSplitter packetSplitter = new PacketSplitter();
     private BleEventListener listener;
 
     public static Central getInstance() {
@@ -72,6 +75,7 @@ public class Central {
         connectedGATT.clear();
         mtuByDevice.clear();
         sendQueues.clear();
+        packetMergers.clear();
 
         Log.i(TAG, "Init BluetoothLE System");
     }
@@ -155,6 +159,7 @@ public class Central {
                 connectedGATT.remove(gatt.getDevice().getName());
                 mtuByDevice.remove(gatt.getDevice().getName());
                 sendQueues.remove(gatt.getDevice().getName());
+                packetMergers.remove(gatt.getDevice().getName());
                 listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
 
                 Log.i(TAG, "GATT Failure, status : " + status);
@@ -165,6 +170,7 @@ public class Central {
                 case BluetoothProfile.STATE_CONNECTED :
                     connectedGATT.put(gatt.getDevice().getName(), gatt);
                     sendQueues.put(gatt.getDevice().getName(), new SendQueue());
+                    packetMergers.put(gatt.getDevice().getName(), new PacketMerger());
                     // 요청이 거절되면 콜백이 오지 않으므로 바로 진행
                     boolean isRequested = gatt.requestMtu(REQUESTED_MTU);
                     if (!isRequested) {
@@ -179,6 +185,7 @@ public class Central {
                     connectedGATT.remove(gatt.getDevice().getName());
                     mtuByDevice.remove(gatt.getDevice().getName());
                     sendQueues.remove(gatt.getDevice().getName());
+                    packetMergers.remove(gatt.getDevice().getName());
                     listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
 
                     Log.i(TAG, "Disconnect : " + gatt.getDevice().getName());
@@ -254,7 +261,11 @@ public class Central {
             super.onCharacteristicChanged(gatt, characteristic);
             Log.i(TAG, "onCharacteristicChanged");
 
-            byte[] data = characteristic.getValue();
+            PacketMerger merger = packetMergers.get(gatt.getDevice().getName());
+            if (merger == null) return;
+
+            byte[] data = merger.add(characteristic.getValue());
+            if (data == null) return;
 
             listener.onDataReceived(gatt.getDevice().getName(), data);
         }
@@ -305,7 +316,16 @@ public class Central {
             return;
         }
 
-        queue.add(data);
+        int mtu = mtuByDevice.getOrDefault(deviceName, DEFAULT_MTU);
+        List<byte[]> packets = packetSplitter.split(data, mtu);
+        if (packets.isEmpty()) {
+            Log.i(TAG, "Write 건너뜀, 데이터가 너무 큼 : " + data.length);
+            return;
+        }
+
+        for (byte[] packet : packets) {
+            queue.add(packet);
+        }
         if (!queue.isSending()) sendNext(deviceName);
     }
 

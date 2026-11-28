@@ -20,11 +20,14 @@ import android.os.Looper;
 import android.os.ParcelUuid;
 import android.util.Log;
 
+import java.util.List;
+
 
 public class Peripheral {
 
     private static final String TAG = "OpenEnding";
     private static final long ADVERTISE_TIMEOUT_MILLIS = 30 * 1000;
+    private static final int DEFAULT_MTU = 23;
 
     private static Peripheral instance;
 
@@ -34,7 +37,10 @@ public class Peripheral {
 
     private BluetoothGattServer bluetoothGattServer;
     private BluetoothDevice centralDevice;
+    private int mtu = DEFAULT_MTU;
     private final SendQueue sendQueue = new SendQueue();
+    private final PacketSplitter packetSplitter = new PacketSplitter();
+    private final PacketMerger packetMerger = new PacketMerger();
     private BleEventListener listener;
 
     public static Peripheral getInstance() {
@@ -182,6 +188,12 @@ public class Peripheral {
         }
 
         @Override
+        public void onMtuChanged(BluetoothDevice device, int mtu) {
+            super.onMtuChanged(device, mtu);
+            bleHandler.post(() -> handleMtuChanged(mtu));
+        }
+
+        @Override
         public void onNotificationSent(BluetoothDevice device, int status) {
             super.onNotificationSent(device, status);
             if (status != BluetoothGatt.GATT_SUCCESS) Log.i(TAG, "indicate 실패 : " + status);
@@ -202,6 +214,8 @@ public class Peripheral {
         if (status != BluetoothGatt.GATT_SUCCESS) {
             centralDevice = null;
             sendQueue.clear();
+            packetMerger.clear();
+            mtu = DEFAULT_MTU;
             listener.onDeviceDisconnected(device.getName(), status);
 
             Log.i(TAG, "GATT Failure, status : " + status);
@@ -212,6 +226,8 @@ public class Peripheral {
             case BluetoothProfile.STATE_CONNECTED :
                 centralDevice = device;
                 sendQueue.clear();
+                packetMerger.clear();
+                mtu = DEFAULT_MTU;
                 listener.onDeviceConnected(device.getName());
 
                 Log.i(TAG, "Connect : " + device.getAddress());
@@ -219,6 +235,8 @@ public class Peripheral {
             case BluetoothProfile.STATE_DISCONNECTED :
                 centralDevice = null;
                 sendQueue.clear();
+                packetMerger.clear();
+                mtu = DEFAULT_MTU;
                 listener.onDeviceDisconnected(device.getName(), status);
 
                 Log.i(TAG, "Disconnect : " + device.getAddress());
@@ -226,11 +244,19 @@ public class Peripheral {
         }
     }
 
+    private void handleMtuChanged(int mtu) {
+        this.mtu = mtu;
+        Log.i(TAG, "mtu 변경 : " + mtu);
+    }
+
     private void handleReceivedData(BluetoothDevice device, BluetoothGattCharacteristic characteristic, byte[] value) {
         BluetoothGattCharacteristic ownDeviceCharacteristic = GameProfile.getService().getCharacteristic(characteristic.getUuid());
         ownDeviceCharacteristic.setValue(value);
 
-        listener.onDataReceived(device.getName(), value);
+        byte[] data = packetMerger.add(value);
+        if (data == null) return;
+
+        listener.onDataReceived(device.getName(), data);
     }
 
     public void requestIndicate(byte[] data) {
@@ -244,7 +270,15 @@ public class Peripheral {
             return;
         }
 
-        sendQueue.add(data);
+        List<byte[]> packets = packetSplitter.split(data, mtu);
+        if (packets.isEmpty()) {
+            Log.i(TAG, "indicate 건너뜀, 데이터가 너무 큼 : " + data.length);
+            return;
+        }
+
+        for (byte[] packet : packets) {
+            sendQueue.add(packet);
+        }
         if (!sendQueue.isSending()) sendNext();
     }
 
