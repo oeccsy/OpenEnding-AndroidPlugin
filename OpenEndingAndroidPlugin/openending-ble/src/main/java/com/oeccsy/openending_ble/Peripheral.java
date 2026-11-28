@@ -34,6 +34,8 @@ public class Peripheral {
     private BluetoothManager bluetoothManager;
     private BluetoothAdapter bluetoothAdapter;
     private final Handler bleHandler = new Handler(Looper.getMainLooper());
+    // 같은 객체여야 removeCallbacks로 예약한 타이머를 취소할 수 있다
+    private final Runnable stopAdvertisingTask = this::stopAdvertising;
 
     private BluetoothGattServer bluetoothGattServer;
     private BluetoothDevice centralDevice;
@@ -59,10 +61,31 @@ public class Peripheral {
     }
 
     private void initBluetoothSystem() {
+        releaseBluetoothSystem();
+
         bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
         bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
 
         Log.i(TAG, "Init BluetoothLE System");
+    }
+
+    public void requestReleaseBluetoothSystem() {
+        bleHandler.post(this::releaseBluetoothSystem);
+    }
+
+    private void releaseBluetoothSystem() {
+        bleHandler.removeCallbacks(stopAdvertisingTask);
+        if (bluetoothAdapter != null) stopAdvertising();
+
+        if (bluetoothGattServer != null && centralDevice != null) bluetoothGattServer.cancelConnection(centralDevice);
+        stopGattServer();
+
+        centralDevice = null;
+        sendQueue.clear();
+        packetMerger.clear();
+        mtu = DEFAULT_MTU;
+
+        Log.i(TAG, "Release BluetoothLE System");
     }
 
     public void requestStartAdvertising(int deviceId) {
@@ -89,7 +112,8 @@ public class Peripheral {
                 .addServiceData(new ParcelUuid(GameProfile.GAME_SERVICE), new byte[] {(byte) deviceId})
                 .build();
 
-        bleHandler.postDelayed(this::stopAdvertising, ADVERTISE_TIMEOUT_MILLIS);
+        bleHandler.removeCallbacks(stopAdvertisingTask);
+        bleHandler.postDelayed(stopAdvertisingTask, ADVERTISE_TIMEOUT_MILLIS);
 
         advertiser.startAdvertising(advertiseSettings, advertiseData, advertiseCallback);
 
@@ -129,6 +153,8 @@ public class Peripheral {
     }
 
     private void startGattServer() {
+        stopGattServer();
+
         bluetoothGattServer = bluetoothManager.openGattServer(UnityContext.getContext(), gattServerCallback);
         if (bluetoothGattServer == null) {
             Log.i(TAG, "GattServer 열기 실패");
@@ -149,6 +175,7 @@ public class Peripheral {
         if(bluetoothGattServer == null) return;
 
         bluetoothGattServer.close();
+        bluetoothGattServer = null;
 
         Log.i(TAG, "Peripheral Stop GattServer");
     }

@@ -39,8 +39,9 @@ public class Central {
     private BluetoothAdapter bluetoothAdapter;
     // BLE 작업을 메인 스레드에서 차례로 실행하는 큐
     private final Handler bleHandler = new Handler(Looper.getMainLooper());
+    // 같은 객체여야 removeCallbacks로 예약한 타이머를 취소할 수 있다
+    private final Runnable stopScanningTask = this::stopScanning;
 
-    private ArrayList<BluetoothDevice> scanResults = new ArrayList<BluetoothDevice>();
     // 광고에 실린 ID를 주소와 짝지어 둔다. GATT 콜백은 주소로 오기 때문이다
     private HashMap<String, Integer> deviceIdByAddress = new HashMap<>();
     private HashMap<Integer, BluetoothGatt> connectedGATT = new HashMap<>();
@@ -66,8 +67,21 @@ public class Central {
     }
 
     private void initBluetoothSystem() {
+        releaseBluetoothSystem();
+
         bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
         bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
+
+        Log.i(TAG, "Init BluetoothLE System");
+    }
+
+    public void requestReleaseBluetoothSystem() {
+        bleHandler.post(this::releaseBluetoothSystem);
+    }
+
+    private void releaseBluetoothSystem() {
+        bleHandler.removeCallbacks(stopScanningTask);
+        if (bluetoothAdapter != null) stopScanning();
 
         for(BluetoothGatt gatt : connectedGATT.values()) {
             gatt.disconnect();
@@ -79,7 +93,7 @@ public class Central {
         sendQueues.clear();
         packetMergers.clear();
 
-        Log.i(TAG, "Init BluetoothLE System");
+        Log.i(TAG, "Release BluetoothLE System");
     }
 
     public void requestStartScanning() {
@@ -102,9 +116,8 @@ public class Central {
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
                 .build();
 
-        scanResults.clear();
-
-        bleHandler.postDelayed(this::stopScanning, SCAN_TIMEOUT_MILLIS);
+        bleHandler.removeCallbacks(stopScanningTask);
+        bleHandler.postDelayed(stopScanningTask, SCAN_TIMEOUT_MILLIS);
 
         scanner.startScan(scanFilters, scanSettings, scanCallback);
 
@@ -117,6 +130,7 @@ public class Central {
 
     private void stopScanning() {
         BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
+        if (scanner == null) return;
         scanner.stopScan(scanCallback);
 
         Log.i(TAG, "Central Stop Scan");
@@ -127,11 +141,9 @@ public class Central {
         public void onScanResult(int callbackType, ScanResult result) {
             super.onScanResult(callbackType, result);
 
-            for (BluetoothDevice existDevice : scanResults) {
-                if (result.getDevice().getAddress().equals(existDevice.getAddress())) return;
-            }
-
             BluetoothDevice device = result.getDevice();
+            if (deviceIdByAddress.containsKey(device.getAddress())) return;
+
             byte[] serviceData = result.getScanRecord().getServiceData(new ParcelUuid(GameProfile.GAME_SERVICE));
             if (serviceData == null || serviceData.length == 0) {
                 Log.i(TAG, "ID 없는 광고 무시 : " + device.getAddress());
@@ -144,7 +156,6 @@ public class Central {
                 return;
             }
 
-            scanResults.add(device);
             deviceIdByAddress.put(device.getAddress(), deviceId);
             // LE로만 연결하고, 콜백은 bleHandler에서 받는다
             device.connectGatt(UnityContext.getContext(), false, bluetoothGattCallBack, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, bleHandler);
