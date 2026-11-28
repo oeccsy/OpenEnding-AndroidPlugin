@@ -108,14 +108,18 @@ public class Peripheral {
                 .setIncludeDeviceName(false)
                 .setIncludeTxPowerLevel(false)
                 .addServiceUuid(new ParcelUuid(GameProfile.GAME_SERVICE))
-                // 이름 대신 내 ID 1바이트를 싣는다
+                .build();
+
+        // 광고는 31바이트 한도라 내 ID는 스캔 응답에 싣는다
+        AdvertiseData scanResponse = new AdvertiseData.Builder()
+                .setIncludeDeviceName(false)
                 .addServiceData(new ParcelUuid(GameProfile.GAME_SERVICE), new byte[] {(byte) deviceId})
                 .build();
 
         bleHandler.removeCallbacks(stopAdvertisingTask);
         bleHandler.postDelayed(stopAdvertisingTask, ADVERTISE_TIMEOUT_MILLIS);
 
-        advertiser.startAdvertising(advertiseSettings, advertiseData, advertiseCallback);
+        advertiser.startAdvertising(advertiseSettings, advertiseData, scanResponse, advertiseCallback);
 
         Log.i(TAG, "Peripheral Start Advertise");
     }

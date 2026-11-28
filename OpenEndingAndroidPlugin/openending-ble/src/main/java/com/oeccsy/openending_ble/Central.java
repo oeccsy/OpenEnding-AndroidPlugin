@@ -146,6 +146,7 @@ public class Central {
 
             byte[] serviceData = result.getScanRecord().getServiceData(new ParcelUuid(GameProfile.GAME_SERVICE));
             if (serviceData == null || serviceData.length == 0) {
+                // 스캔 응답이 광고보다 늦게 오면 ID가 없을 수 있다. 다음 결과를 기다린다
                 Log.i(TAG, "ID 없는 광고 무시 : " + device.getAddress());
                 return;
             }
