@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "com.oeccsy.openending_ble"
-    compileSdk = 31
+    compileSdk = 34
 
     defaultConfig {
         minSdk = 26
