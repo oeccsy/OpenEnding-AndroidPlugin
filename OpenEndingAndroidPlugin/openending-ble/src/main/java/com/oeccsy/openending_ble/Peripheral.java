@@ -65,13 +65,12 @@ public class Peripheral {
         Log.i(TAG, "Init BluetoothLE System");
     }
 
-    public void requestStartAdvertising(String deviceName) {
-        bleHandler.post(() -> startAdvertising(deviceName));
+    public void requestStartAdvertising(int deviceId) {
+        bleHandler.post(() -> startAdvertising(deviceId));
     }
 
-    private void startAdvertising(String deviceName) {
+    private void startAdvertising(int deviceId) {
         if(!bluetoothAdapter.isEnabled()) return;
-        bluetoothAdapter.setName(deviceName);
 
         BluetoothLeAdvertiser advertiser = bluetoothAdapter.getBluetoothLeAdvertiser();
 
@@ -83,10 +82,11 @@ public class Peripheral {
                 .build();
 
         AdvertiseData advertiseData = new AdvertiseData.Builder()
-                .setIncludeDeviceName(true)
+                .setIncludeDeviceName(false)
                 .setIncludeTxPowerLevel(false)
                 .addServiceUuid(new ParcelUuid(GameProfile.GAME_SERVICE))
-                //.addServiceData(new ParcelUuid(GameProfile.GAME_SERVICE), new byte[] {(byte)deviceNum})
+                // 이름 대신 내 ID 1바이트를 싣는다
+                .addServiceData(new ParcelUuid(GameProfile.GAME_SERVICE), new byte[] {(byte) deviceId})
                 .build();
 
         bleHandler.postDelayed(this::stopAdvertising, ADVERTISE_TIMEOUT_MILLIS);
@@ -216,7 +216,7 @@ public class Peripheral {
             sendQueue.clear();
             packetMerger.clear();
             mtu = DEFAULT_MTU;
-            listener.onDeviceDisconnected(device.getName(), status);
+            listener.onDeviceDisconnected(BleEventListener.HOST_DEVICE_ID, status);
 
             Log.i(TAG, "GATT Failure, status : " + status);
             return;
@@ -228,7 +228,7 @@ public class Peripheral {
                 sendQueue.clear();
                 packetMerger.clear();
                 mtu = DEFAULT_MTU;
-                listener.onDeviceConnected(device.getName());
+                listener.onDeviceConnected(BleEventListener.HOST_DEVICE_ID);
 
                 Log.i(TAG, "Connect : " + device.getAddress());
                 break;
@@ -237,7 +237,7 @@ public class Peripheral {
                 sendQueue.clear();
                 packetMerger.clear();
                 mtu = DEFAULT_MTU;
-                listener.onDeviceDisconnected(device.getName(), status);
+                listener.onDeviceDisconnected(BleEventListener.HOST_DEVICE_ID, status);
 
                 Log.i(TAG, "Disconnect : " + device.getAddress());
                 break;
@@ -256,7 +256,7 @@ public class Peripheral {
         byte[] data = packetMerger.add(value);
         if (data == null) return;
 
-        listener.onDataReceived(device.getName(), data);
+        listener.onDataReceived(BleEventListener.HOST_DEVICE_ID, data);
     }
 
     public void requestIndicate(byte[] data) {

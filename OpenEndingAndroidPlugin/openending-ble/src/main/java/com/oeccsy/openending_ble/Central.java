@@ -41,11 +41,12 @@ public class Central {
     private final Handler bleHandler = new Handler(Looper.getMainLooper());
 
     private ArrayList<BluetoothDevice> scanResults = new ArrayList<BluetoothDevice>();
-    private HashMap<String, BluetoothGatt> connectedGATT = new HashMap();
-    // 조각 크기(MTU - 3) 계산용ekdma
-    private HashMap<String, Integer> mtuByDevice = new HashMap();
-    private HashMap<String, SendQueue> sendQueues = new HashMap<>();
-    private HashMap<String, PacketMerger> packetMergers = new HashMap<>();
+    // 광고에 실린 ID를 주소와 짝지어 둔다. GATT 콜백은 주소로 오기 때문이다
+    private HashMap<String, Integer> deviceIdByAddress = new HashMap<>();
+    private HashMap<Integer, BluetoothGatt> connectedGATT = new HashMap<>();
+    private HashMap<Integer, Integer> mtuByDevice = new HashMap<>();
+    private HashMap<Integer, SendQueue> sendQueues = new HashMap<>();
+    private HashMap<Integer, PacketMerger> packetMergers = new HashMap<>();
     private final PacketSplitter packetSplitter = new PacketSplitter();
     private BleEventListener listener;
 
@@ -73,6 +74,7 @@ public class Central {
             gatt.close();
         }
         connectedGATT.clear();
+        deviceIdByAddress.clear();
         mtuByDevice.clear();
         sendQueues.clear();
         packetMergers.clear();
@@ -80,13 +82,12 @@ public class Central {
         Log.i(TAG, "Init BluetoothLE System");
     }
 
-    public void requestStartScanning(String deviceName) {
-        bleHandler.post(() -> startScanning(deviceName));
+    public void requestStartScanning() {
+        bleHandler.post(this::startScanning);
     }
 
-    private void startScanning(String deviceName) {
+    private void startScanning() {
         if (!bluetoothAdapter.isEnabled()) return;
-        bluetoothAdapter.setName(deviceName);
 
         BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
 
@@ -131,7 +132,20 @@ public class Central {
             }
 
             BluetoothDevice device = result.getDevice();
+            byte[] serviceData = result.getScanRecord().getServiceData(new ParcelUuid(GameProfile.GAME_SERVICE));
+            if (serviceData == null || serviceData.length == 0) {
+                Log.i(TAG, "ID 없는 광고 무시 : " + device.getAddress());
+                return;
+            }
+
+            int deviceId = serviceData[0] & 0xFF;
+            if (deviceIdByAddress.containsValue(deviceId)) {
+                Log.i(TAG, "이미 연결된 ID 무시 : " + deviceId);
+                return;
+            }
+
             scanResults.add(device);
+            deviceIdByAddress.put(device.getAddress(), deviceId);
             // LE로만 연결하고, 콜백은 bleHandler에서 받는다
             device.connectGatt(UnityContext.getContext(), false, bluetoothGattCallBack, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, bleHandler);
 
@@ -153,14 +167,16 @@ public class Central {
         @Override
         public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
             super.onConnectionStateChange(gatt, status, newState);
+            int deviceId = getDeviceId(gatt);
 
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 gatt.close();
-                connectedGATT.remove(gatt.getDevice().getName());
-                mtuByDevice.remove(gatt.getDevice().getName());
-                sendQueues.remove(gatt.getDevice().getName());
-                packetMergers.remove(gatt.getDevice().getName());
-                listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
+                connectedGATT.remove(deviceId);
+                mtuByDevice.remove(deviceId);
+                sendQueues.remove(deviceId);
+                packetMergers.remove(deviceId);
+                deviceIdByAddress.remove(gatt.getDevice().getAddress());
+                listener.onDeviceDisconnected(deviceId, status);
 
                 Log.i(TAG, "GATT Failure, status : " + status);
                 return;
@@ -168,27 +184,28 @@ public class Central {
 
             switch(newState) {
                 case BluetoothProfile.STATE_CONNECTED :
-                    connectedGATT.put(gatt.getDevice().getName(), gatt);
-                    sendQueues.put(gatt.getDevice().getName(), new SendQueue());
-                    packetMergers.put(gatt.getDevice().getName(), new PacketMerger());
+                    connectedGATT.put(deviceId, gatt);
+                    sendQueues.put(deviceId, new SendQueue());
+                    packetMergers.put(deviceId, new PacketMerger());
                     // 요청이 거절되면 콜백이 오지 않으므로 바로 진행
                     boolean isRequested = gatt.requestMtu(REQUESTED_MTU);
                     if (!isRequested) {
-                        mtuByDevice.put(gatt.getDevice().getName(), DEFAULT_MTU);
+                        mtuByDevice.put(deviceId, DEFAULT_MTU);
                         gatt.discoverServices();
                     }
 
-                    Log.i(TAG, "Connect : " + gatt.getDevice().getName());
+                    Log.i(TAG, "Connect : " + deviceId);
                     break;
                 case BluetoothProfile.STATE_DISCONNECTED :
                     gatt.close();
-                    connectedGATT.remove(gatt.getDevice().getName());
-                    mtuByDevice.remove(gatt.getDevice().getName());
-                    sendQueues.remove(gatt.getDevice().getName());
-                    packetMergers.remove(gatt.getDevice().getName());
-                    listener.onDeviceDisconnected(gatt.getDevice().getName(), status);
+                    connectedGATT.remove(deviceId);
+                    mtuByDevice.remove(deviceId);
+                    sendQueues.remove(deviceId);
+                    packetMergers.remove(deviceId);
+                    deviceIdByAddress.remove(gatt.getDevice().getAddress());
+                    listener.onDeviceDisconnected(deviceId, status);
 
-                    Log.i(TAG, "Disconnect : " + gatt.getDevice().getName());
+                    Log.i(TAG, "Disconnect : " + deviceId);
                     break;
             }
         }
@@ -197,14 +214,15 @@ public class Central {
         @Override
         public void onMtuChanged(BluetoothGatt gatt, int mtu, int status) {
             super.onMtuChanged(gatt, mtu, status);
+            int deviceId = getDeviceId(gatt);
 
             switch(status) {
                 case BluetoothGatt.GATT_SUCCESS:
-                    mtuByDevice.put(gatt.getDevice().getName(), mtu);
+                    mtuByDevice.put(deviceId, mtu);
                     Log.i(TAG, "mtu 변경 성공 : " + mtu);
                     break;
                 default:
-                    mtuByDevice.put(gatt.getDevice().getName(), DEFAULT_MTU);
+                    mtuByDevice.put(deviceId, DEFAULT_MTU);
                     Log.i(TAG, "mtu 변경 실패, 기본 MTU로 진행 : " + status);
                     break;
             }
@@ -215,10 +233,11 @@ public class Central {
         // ③ 서비스 탐색 완료 → indicate 구독 요청
         @Override
         public void onServicesDiscovered(BluetoothGatt gatt, int status) {
+            int deviceId = getDeviceId(gatt);
 
             switch(status) {
                 case BluetoothGatt.GATT_SUCCESS:
-                    Log.i(TAG, "service 발견 성공 : " + gatt.getDevice().getName());
+                    Log.i(TAG, "service 발견 성공 : " + deviceId);
 
                     BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);
                     BluetoothGattCharacteristic characteristic = service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
@@ -228,12 +247,12 @@ public class Central {
                     descriptor.setValue(BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
                     gatt.writeDescriptor(descriptor);
 
-                    Log.i(TAG, "descriptor 설정 : " + gatt.getDevice().getName());
+                    Log.i(TAG, "descriptor 설정 : " + deviceId);
                     break;
                 default:
                     // 반쯤 연결된 상태로 남지 않게 끊는다
                     gatt.disconnect();
-                    Log.i(TAG, "service 발견 실패 : " + gatt.getDevice().getName());
+                    Log.i(TAG, "service 발견 실패 : " + deviceId);
                     break;
             }
         }
@@ -242,15 +261,16 @@ public class Central {
         @Override
         public void onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor, int status) {
             super.onDescriptorWrite(gatt, descriptor, status);
+            int deviceId = getDeviceId(gatt);
 
             switch(status) {
                 case BluetoothGatt.GATT_SUCCESS:
-                    listener.onDeviceConnected(gatt.getDevice().getName());
-                    Log.i(TAG, "descriptor 설정 완료 : " + gatt.getDevice().getName());
+                    listener.onDeviceConnected(deviceId);
+                    Log.i(TAG, "descriptor 설정 완료 : " + deviceId);
                     break;
                 default:
                     gatt.disconnect();
-                    Log.i(TAG, "descriptor 설정 실패 : " + gatt.getDevice().getName());
+                    Log.i(TAG, "descriptor 설정 실패 : " + deviceId);
                     break;
             }
         }
@@ -259,20 +279,22 @@ public class Central {
         @Override
         public void onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
             super.onCharacteristicChanged(gatt, characteristic);
+            int deviceId = getDeviceId(gatt);
             Log.i(TAG, "onCharacteristicChanged");
 
-            PacketMerger merger = packetMergers.get(gatt.getDevice().getName());
+            PacketMerger merger = packetMergers.get(deviceId);
             if (merger == null) return;
 
             byte[] data = merger.add(characteristic.getValue());
             if (data == null) return;
 
-            listener.onDataReceived(gatt.getDevice().getName(), data);
+            listener.onDataReceived(deviceId, data);
         }
 
         @Override
         public void onCharacteristicWrite(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
             super.onCharacteristicWrite(gatt, characteristic, status);
+            int deviceId = getDeviceId(gatt);
 
             Log.i(TAG, "onCharacteristicWrite  : " + status);
             switch(status) {
@@ -285,7 +307,7 @@ public class Central {
             }
 
             // 실패한 데이터는 버리고 다음으로 넘어간다
-            sendNext(gatt.getDevice().getName());
+            sendNext(deviceId);
         }
 
         @Override
@@ -304,19 +326,24 @@ public class Central {
         }
     };
 
-    public void requestWrite(String deviceName, byte[] data) {
-        bleHandler.post(() -> write(deviceName, data));
+    private int getDeviceId(BluetoothGatt gatt) {
+        String address = gatt.getDevice().getAddress();
+        return deviceIdByAddress.get(address);
+    }
+
+    public void requestWrite(int deviceId, byte[] data) {
+        bleHandler.post(() -> write(deviceId, data));
     }
 
     // Central -> Peripheral 송신
-    private void write(String deviceName, byte[] data) {
-        SendQueue queue = sendQueues.get(deviceName);
+    private void write(int deviceId, byte[] data) {
+        SendQueue queue = sendQueues.get(deviceId);
         if (queue == null) {
-            Log.i(TAG, "Write 건너뜀, 연결되지 않은 기기 : " + deviceName);
+            Log.i(TAG, "Write 건너뜀, 연결되지 않은 기기 : " + deviceId);
             return;
         }
 
-        int mtu = mtuByDevice.getOrDefault(deviceName, DEFAULT_MTU);
+        int mtu = mtuByDevice.getOrDefault(deviceId, DEFAULT_MTU);
         List<byte[]> packets = packetSplitter.split(data, mtu);
         if (packets.isEmpty()) {
             Log.i(TAG, "Write 건너뜀, 데이터가 너무 큼 : " + data.length);
@@ -326,17 +353,17 @@ public class Central {
         for (byte[] packet : packets) {
             queue.add(packet);
         }
-        if (!queue.isSending()) sendNext(deviceName);
+        if (!queue.isSending()) sendNext(deviceId);
     }
 
-    private void sendNext(String deviceName) {
-        SendQueue queue = sendQueues.get(deviceName);
+    private void sendNext(int deviceId) {
+        SendQueue queue = sendQueues.get(deviceId);
         if (queue == null) return;
 
         byte[] data = queue.poll();
         if (data == null) return;
 
-        BluetoothGatt gatt = connectedGATT.get(deviceName);
+        BluetoothGatt gatt = connectedGATT.get(deviceId);
         BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);
         BluetoothGattCharacteristic characteristic = service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
 
@@ -345,8 +372,8 @@ public class Central {
 
         boolean isRequested = gatt.writeCharacteristic(characteristic);
         if (!isRequested) {
-            Log.i(TAG, "Write 거절됨 : " + deviceName);
-            sendNext(deviceName);
+            Log.i(TAG, "Write 거절됨 : " + deviceId);
+            sendNext(deviceId);
         }
     }
 }
