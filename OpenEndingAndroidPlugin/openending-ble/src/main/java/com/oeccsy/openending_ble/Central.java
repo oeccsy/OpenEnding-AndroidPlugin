@@ -11,11 +11,13 @@ import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothStatusCodes;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
@@ -70,7 +72,7 @@ public class Central {
         releaseBluetoothSystem();
 
         bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
-        bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
+        bluetoothAdapter = bluetoothManager.getAdapter();
 
         Log.i(TAG, "Init BluetoothLE System");
     }
@@ -256,8 +258,14 @@ public class Central {
                     gatt.setCharacteristicNotification(characteristic, true);
 
                     BluetoothGattDescriptor descriptor = characteristic.getDescriptor(GameProfile.CLIENT_CHARACTERISTIC_CONFIG);
-                    descriptor.setValue(BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
-                    gatt.writeDescriptor(descriptor);
+                    byte[] value = BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
+                    // 13(API 33)부터 값을 인자로 넘기는 API로 바뀌었다
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        gatt.writeDescriptor(descriptor, value);
+                    } else {
+                        descriptor.setValue(value);
+                        gatt.writeDescriptor(descriptor);
+                    }
 
                     Log.i(TAG, "descriptor 설정 : " + deviceId);
                     break;
@@ -288,19 +296,19 @@ public class Central {
         }
 
         //P->C 수신
+        // 13(API 33) 미만에서만 처리한다. 13부터는 아래 새 콜백도 같이 불려서 두 번 처리되지 않게 건너뛴다
         @Override
         public void onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
             super.onCharacteristicChanged(gatt, characteristic);
-            int deviceId = getDeviceId(gatt);
-            Log.i(TAG, "onCharacteristicChanged");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return;
 
-            PacketMerger merger = packetMergers.get(deviceId);
-            if (merger == null) return;
+            handleCharacteristicChanged(gatt, characteristic.getValue());
+        }
 
-            byte[] data = merger.add(characteristic.getValue());
-            if (data == null) return;
-
-            listener.onDataReceived(deviceId, data);
+        @Override
+        public void onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, byte[] value) {
+            super.onCharacteristicChanged(gatt, characteristic, value);
+            handleCharacteristicChanged(gatt, value);
         }
 
         @Override
@@ -321,22 +329,20 @@ public class Central {
             // 실패한 데이터는 버리고 다음으로 넘어간다
             sendNext(deviceId);
         }
-
-        @Override
-        public void onCharacteristicRead(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
-            super.onCharacteristicRead(gatt, characteristic, status);
-            Log.i(TAG, "Read Success : " + characteristic.getValue());
-
-            switch(status) {
-                case BluetoothGatt.GATT_SUCCESS :
-                    Log.i(TAG, "Read Success : " + gatt.getDevice().getAddress());
-                    break;
-                case BluetoothGatt.GATT_FAILURE :
-                    Log.i(TAG, "Read Fail : " + gatt.getDevice().getAddress());
-                    break;
-            }
-        }
     };
+
+    private void handleCharacteristicChanged(BluetoothGatt gatt, byte[] value) {
+        int deviceId = getDeviceId(gatt);
+        Log.i(TAG, "onCharacteristicChanged");
+
+        PacketMerger merger = packetMergers.get(deviceId);
+        if (merger == null) return;
+
+        byte[] data = merger.add(value);
+        if (data == null) return;
+
+        listener.onDataReceived(deviceId, data);
+    }
 
     private int getDeviceId(BluetoothGatt gatt) {
         String address = gatt.getDevice().getAddress();
@@ -379,10 +385,17 @@ public class Central {
         BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);
         BluetoothGattCharacteristic characteristic = service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
 
-        characteristic.setValue(data);
-        characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+        // 13(API 33)부터 값을 인자로 넘기는 API로 바뀌었다
+        boolean isRequested;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            int status = gatt.writeCharacteristic(characteristic, data, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            isRequested = status == BluetoothStatusCodes.SUCCESS;
+        } else {
+            characteristic.setValue(data);
+            characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            isRequested = gatt.writeCharacteristic(characteristic);
+        }
 
-        boolean isRequested = gatt.writeCharacteristic(characteristic);
         if (!isRequested) {
             Log.i(TAG, "Write 거절됨 : " + deviceId);
             sendNext(deviceId);

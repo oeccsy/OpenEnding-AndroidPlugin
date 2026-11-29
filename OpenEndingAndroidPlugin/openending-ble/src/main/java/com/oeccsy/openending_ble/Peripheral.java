@@ -11,10 +11,12 @@ import android.bluetooth.BluetoothGattServer;
 import android.bluetooth.BluetoothGattServerCallback;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothStatusCodes;
 import android.bluetooth.le.AdvertiseCallback;
 import android.bluetooth.le.AdvertiseData;
 import android.bluetooth.le.AdvertiseSettings;
 import android.bluetooth.le.BluetoothLeAdvertiser;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
@@ -64,7 +66,7 @@ public class Peripheral {
         releaseBluetoothSystem();
 
         bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(BLUETOOTH_SERVICE);
-        bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
+        bluetoothAdapter = bluetoothManager.getAdapter();
 
         Log.i(TAG, "Init BluetoothLE System");
     }
@@ -206,7 +208,7 @@ public class Peripheral {
             super.onCharacteristicWriteRequest(device, requestId, characteristic, preparedWrite, responseNeeded, offset, value);
             Log.i(TAG, "onCharacteristicWriteRequest");
 
-            bleHandler.post(() -> handleReceivedData(device, characteristic, value));
+            bleHandler.post(() -> handleReceivedData(value));
 
             // 응답은 큐를 거치지 않고 바로 보낸다
             bluetoothGattServer.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null);
@@ -280,10 +282,7 @@ public class Peripheral {
         Log.i(TAG, "mtu 변경 : " + mtu);
     }
 
-    private void handleReceivedData(BluetoothDevice device, BluetoothGattCharacteristic characteristic, byte[] value) {
-        BluetoothGattCharacteristic ownDeviceCharacteristic = GameProfile.getService().getCharacteristic(characteristic.getUuid());
-        ownDeviceCharacteristic.setValue(value);
-
+    private void handleReceivedData(byte[] value) {
         byte[] data = packetMerger.add(value);
         if (data == null) return;
 
@@ -319,9 +318,17 @@ public class Peripheral {
 
         BluetoothDevice device = centralDevice;
         BluetoothGattCharacteristic characteristic = bluetoothGattServer.getService(GameProfile.GAME_SERVICE).getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
-        characteristic.setValue(data);
 
-        boolean isRequested = bluetoothGattServer.notifyCharacteristicChanged(device, characteristic, true);
+        // 13(API 33)부터 값을 인자로 넘기는 API로 바뀌었다
+        boolean isRequested;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            int status = bluetoothGattServer.notifyCharacteristicChanged(device, characteristic, true, data);
+            isRequested = status == BluetoothStatusCodes.SUCCESS;
+        } else {
+            characteristic.setValue(data);
+            isRequested = bluetoothGattServer.notifyCharacteristicChanged(device, characteristic, true);
+        }
+
         if (!isRequested) {
             Log.i(TAG, "indicate 거절됨");
             sendNext();

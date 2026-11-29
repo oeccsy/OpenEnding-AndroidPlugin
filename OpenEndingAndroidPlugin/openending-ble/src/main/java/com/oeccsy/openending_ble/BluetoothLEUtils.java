@@ -2,6 +2,8 @@ package com.oeccsy.openending_ble;
 
 import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -37,8 +39,13 @@ public class BluetoothLEUtils {
         return instance;
     }
 
+    private BluetoothAdapter getAdapter() {
+        BluetoothManager bluetoothManager = (BluetoothManager) UnityContext.getContext().getSystemService(Context.BLUETOOTH_SERVICE);
+        return bluetoothManager.getAdapter();
+    }
+
     public boolean isBluetoothLEFeatureExist() {
-        BluetoothAdapter tempBluetoothLEAdapter = BluetoothAdapter.getDefaultAdapter();
+        BluetoothAdapter tempBluetoothLEAdapter = getAdapter();
 
         if (tempBluetoothLEAdapter != null && UnityContext.getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
             Log.i(TAG, "BLE Supported");
@@ -68,7 +75,7 @@ public class BluetoothLEUtils {
     }
 
     public boolean isBluetoothLEEnable() {
-        if (BluetoothAdapter.getDefaultAdapter().isEnabled())
+        if (getAdapter().isEnabled())
         {
             return true;
         }
