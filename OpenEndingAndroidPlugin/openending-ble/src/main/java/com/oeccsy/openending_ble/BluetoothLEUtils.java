@@ -50,9 +50,7 @@ public class BluetoothLEUtils {
         if (tempBluetoothLEAdapter != null && UnityContext.getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
             Log.i(TAG, "BLE Supported");
             return true;
-        }
-        else
-        {
+        } else {
             Log.i(TAG, "BLE not Supported");
             return false;
         }
@@ -75,14 +73,7 @@ public class BluetoothLEUtils {
     }
 
     public boolean isBluetoothLEEnable() {
-        if (getAdapter().isEnabled())
-        {
-            return true;
-        }
-        else
-        {
-            return false;
-        }
+        return getAdapter().isEnabled();
     }
 
     public void requestPermissions() {

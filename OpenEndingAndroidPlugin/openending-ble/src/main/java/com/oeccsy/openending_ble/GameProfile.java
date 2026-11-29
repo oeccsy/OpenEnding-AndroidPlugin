@@ -15,13 +15,12 @@ public class GameProfile {
     private static BluetoothGattService ownService;
 
     public static BluetoothGattService getService() {
-        if(ownService == null) return createService();
+        if (ownService == null) return createService();
 
         return ownService;
     }
 
-    public static BluetoothGattService createService()
-    {
+    public static BluetoothGattService createService() {
         ownService = new BluetoothGattService(GAME_SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY);
 
         BluetoothGattCharacteristic gameDataCharacteristic = new BluetoothGattCharacteristic(

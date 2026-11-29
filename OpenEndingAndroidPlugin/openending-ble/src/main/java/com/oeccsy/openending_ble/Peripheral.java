@@ -95,7 +95,7 @@ public class Peripheral {
     }
 
     private void startAdvertising(int deviceId) {
-        if(!bluetoothAdapter.isEnabled()) return;
+        if (!bluetoothAdapter.isEnabled()) return;
 
         BluetoothLeAdvertiser advertiser = bluetoothAdapter.getBluetoothLeAdvertiser();
 
@@ -132,7 +132,7 @@ public class Peripheral {
 
     private void stopAdvertising() {
         BluetoothLeAdvertiser advertiser = bluetoothAdapter.getBluetoothLeAdvertiser();
-        if(advertiser == null) return;
+        if (advertiser == null) return;
         advertiser.stopAdvertising(advertiseCallback);
 
         Log.i(TAG, "Peripheral Stop Advertise");
@@ -178,7 +178,7 @@ public class Peripheral {
     }
 
     private void stopGattServer() {
-        if(bluetoothGattServer == null) return;
+        if (bluetoothGattServer == null) return;
 
         bluetoothGattServer.close();
         bluetoothGattServer = null;
@@ -255,7 +255,7 @@ public class Peripheral {
             return;
         }
 
-        switch(newState) {
+        switch (newState) {
             case BluetoothProfile.STATE_CONNECTED :
                 centralDevice = device;
                 sendQueue.clear();

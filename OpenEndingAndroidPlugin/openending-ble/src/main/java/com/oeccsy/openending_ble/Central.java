@@ -85,7 +85,7 @@ public class Central {
         bleHandler.removeCallbacks(stopScanningTask);
         if (bluetoothAdapter != null) stopScanning();
 
-        for(BluetoothGatt gatt : connectedGATT.values()) {
+        for (BluetoothGatt gatt : connectedGATT.values()) {
             gatt.disconnect();
             gatt.close();
         }
@@ -196,7 +196,7 @@ public class Central {
                 return;
             }
 
-            switch(newState) {
+            switch (newState) {
                 case BluetoothProfile.STATE_CONNECTED :
                     connectedGATT.put(deviceId, gatt);
                     sendQueues.put(deviceId, new SendQueue());
@@ -230,7 +230,7 @@ public class Central {
             super.onMtuChanged(gatt, mtu, status);
             int deviceId = getDeviceId(gatt);
 
-            switch(status) {
+            switch (status) {
                 case BluetoothGatt.GATT_SUCCESS:
                     mtuByDevice.put(deviceId, mtu);
                     Log.i(TAG, "mtu 변경 성공 : " + mtu);
@@ -249,7 +249,7 @@ public class Central {
         public void onServicesDiscovered(BluetoothGatt gatt, int status) {
             int deviceId = getDeviceId(gatt);
 
-            switch(status) {
+            switch (status) {
                 case BluetoothGatt.GATT_SUCCESS:
                     Log.i(TAG, "service 발견 성공 : " + deviceId);
 
@@ -283,7 +283,7 @@ public class Central {
             super.onDescriptorWrite(gatt, descriptor, status);
             int deviceId = getDeviceId(gatt);
 
-            switch(status) {
+            switch (status) {
                 case BluetoothGatt.GATT_SUCCESS:
                     listener.onDeviceConnected(deviceId);
                     Log.i(TAG, "descriptor 설정 완료 : " + deviceId);
@@ -317,7 +317,7 @@ public class Central {
             int deviceId = getDeviceId(gatt);
 
             Log.i(TAG, "onCharacteristicWrite  : " + status);
-            switch(status) {
+            switch (status) {
                 case BluetoothGatt.GATT_SUCCESS :
                     Log.i(TAG, "Write Success : " + gatt.getDevice().getAddress());
                     break;
