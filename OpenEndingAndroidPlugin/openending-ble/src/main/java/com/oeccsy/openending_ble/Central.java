@@ -42,7 +42,7 @@ public class Central {
     // BLE 작업을 메인 스레드에서 차례로 실행하는 큐
     private final Handler bleHandler = new Handler(Looper.getMainLooper());
     // 같은 객체여야 removeCallbacks로 예약한 타이머를 취소할 수 있다
-    private final Runnable stopScanningTask = this::stopScanning;
+    private final Runnable scanTimeoutTask = this::handleScanTimeout;
 
     // 광고에 실린 ID를 주소와 짝지어 둔다. GATT 콜백은 주소로 오기 때문이다
     private HashMap<String, Integer> deviceIdByAddress = new HashMap<>();
@@ -82,7 +82,7 @@ public class Central {
     }
 
     private void releaseBluetoothSystem() {
-        bleHandler.removeCallbacks(stopScanningTask);
+        bleHandler.removeCallbacks(scanTimeoutTask);
         if (bluetoothAdapter != null) stopScanning();
 
         for (BluetoothGatt gatt : connectedGATT.values()) {
@@ -118,8 +118,8 @@ public class Central {
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .build();
 
-        bleHandler.removeCallbacks(stopScanningTask);
-        bleHandler.postDelayed(stopScanningTask, SCAN_TIMEOUT_MILLIS);
+        bleHandler.removeCallbacks(scanTimeoutTask);
+        bleHandler.postDelayed(scanTimeoutTask, SCAN_TIMEOUT_MILLIS);
 
         scanner.startScan(scanFilters, scanSettings, scanCallback);
 
@@ -131,11 +131,19 @@ public class Central {
     }
 
     private void stopScanning() {
+        // 어떤 경로로 멈추든 시간 초과 예약도 같이 취소한다
+        bleHandler.removeCallbacks(scanTimeoutTask);
+
         BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
         if (scanner == null) return;
         scanner.stopScan(scanCallback);
 
         Log.i(TAG, "Central Stop Scan");
+    }
+
+    private void handleScanTimeout() {
+        stopScanning();
+        listener.onScanTimeout();
     }
 
     private final ScanCallback scanCallback = new ScanCallback() {
@@ -169,6 +177,8 @@ public class Central {
         @Override
         public void onScanFailed(int errorCode) {
             super.onScanFailed(errorCode);
+            // 실패 뒤에 시간 초과 알림이 또 가지 않게 예약을 취소한다
+            bleHandler.removeCallbacks(scanTimeoutTask);
             listener.onScanFailed(errorCode);
 
             Log.i(TAG, "Scan Fail : " + errorCode);

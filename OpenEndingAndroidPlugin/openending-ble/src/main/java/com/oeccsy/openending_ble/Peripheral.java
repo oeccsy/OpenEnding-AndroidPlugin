@@ -37,7 +37,7 @@ public class Peripheral {
     private BluetoothAdapter bluetoothAdapter;
     private final Handler bleHandler = new Handler(Looper.getMainLooper());
     // 같은 객체여야 removeCallbacks로 예약한 타이머를 취소할 수 있다
-    private final Runnable stopAdvertisingTask = this::stopAdvertising;
+    private final Runnable advertiseTimeoutTask = this::handleAdvertiseTimeout;
 
     private BluetoothGattServer bluetoothGattServer;
     private BluetoothDevice centralDevice;
@@ -76,7 +76,7 @@ public class Peripheral {
     }
 
     private void releaseBluetoothSystem() {
-        bleHandler.removeCallbacks(stopAdvertisingTask);
+        bleHandler.removeCallbacks(advertiseTimeoutTask);
         if (bluetoothAdapter != null) stopAdvertising();
 
         if (bluetoothGattServer != null && centralDevice != null) bluetoothGattServer.cancelConnection(centralDevice);
@@ -118,8 +118,8 @@ public class Peripheral {
                 .addServiceData(new ParcelUuid(GameProfile.GAME_SERVICE), new byte[] {(byte) deviceId})
                 .build();
 
-        bleHandler.removeCallbacks(stopAdvertisingTask);
-        bleHandler.postDelayed(stopAdvertisingTask, ADVERTISE_TIMEOUT_MILLIS);
+        bleHandler.removeCallbacks(advertiseTimeoutTask);
+        bleHandler.postDelayed(advertiseTimeoutTask, ADVERTISE_TIMEOUT_MILLIS);
 
         advertiser.startAdvertising(advertiseSettings, advertiseData, scanResponse, advertiseCallback);
 
@@ -131,11 +131,19 @@ public class Peripheral {
     }
 
     private void stopAdvertising() {
+        // 어떤 경로로 멈추든 시간 초과 예약도 같이 취소한다
+        bleHandler.removeCallbacks(advertiseTimeoutTask);
+
         BluetoothLeAdvertiser advertiser = bluetoothAdapter.getBluetoothLeAdvertiser();
         if (advertiser == null) return;
         advertiser.stopAdvertising(advertiseCallback);
 
         Log.i(TAG, "Peripheral Stop Advertise");
+    }
+
+    private void handleAdvertiseTimeout() {
+        stopAdvertising();
+        listener.onAdvertiseTimeout();
     }
 
     private AdvertiseCallback advertiseCallback = new AdvertiseCallback() {
@@ -148,6 +156,8 @@ public class Peripheral {
         @Override
         public void onStartFailure(int errorCode) {
             super.onStartFailure(errorCode);
+            // 실패 뒤에 시간 초과 알림이 또 가지 않게 예약을 취소한다
+            bleHandler.removeCallbacks(advertiseTimeoutTask);
             listener.onAdvertiseFailed(errorCode);
 
             Log.i(TAG, "Peripheral Start Fail : " + errorCode);
@@ -258,6 +268,7 @@ public class Peripheral {
         switch (newState) {
             case BluetoothProfile.STATE_CONNECTED :
                 centralDevice = device;
+                stopAdvertising();
                 sendQueue.clear();
                 packetMerger.clear();
                 mtu = DEFAULT_MTU;

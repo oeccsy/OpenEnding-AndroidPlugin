@@ -11,5 +11,7 @@ public interface BleEventListener {
     void onDataReceived(int deviceId, byte[] data);
 
     void onScanFailed(int errorCode);
+    void onScanTimeout();
     void onAdvertiseFailed(int errorCode);
+    void onAdvertiseTimeout();
 }
