@@ -9,6 +9,9 @@ public interface BleEventListener {
     // status : 끊긴 이유, 0이면 정상 종료
     void onDeviceDisconnected(int deviceId, int status);
     void onDataReceived(int deviceId, byte[] data);
+    // 보내기가 실패할 때마다 알린다. 다시 보내기는 플러그인이 하므로 Unity는 다시 보내지 않는다
+    void onSendFailed(int deviceId, int failCount);
+    void onSendRecovered(int deviceId);
 
     void onScanFailed(int errorCode);
     void onScanTimeout();

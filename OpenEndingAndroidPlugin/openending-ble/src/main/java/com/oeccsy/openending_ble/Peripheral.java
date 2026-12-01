@@ -30,6 +30,7 @@ public class Peripheral {
     private static final String TAG = "OpenEnding";
     private static final long ADVERTISE_TIMEOUT_MILLIS = 30 * 1000;
     private static final int DEFAULT_MTU = 23;
+    private static final long RETRY_DELAY_MILLIS = 500;
 
     private static Peripheral instance;
 
@@ -241,8 +242,7 @@ public class Peripheral {
             super.onNotificationSent(device, status);
             if (status != BluetoothGatt.GATT_SUCCESS) Log.i(TAG, "Indicate 실패 : " + status);
 
-            // 실패한 데이터는 버리고 다음으로 넘어간다
-            bleHandler.post(Peripheral.this::sendNext);
+            bleHandler.post(() -> handleNotificationSent(status));
         }
 
         @Override
@@ -323,10 +323,32 @@ public class Peripheral {
         if (!sendQueue.isSending()) sendNext();
     }
 
+    private void handleNotificationSent(int status) {
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            handleSendFailure();
+            return;
+        }
+
+        if (sendQueue.getFailCount() > 0) listener.onSendRecovered(BleEventListener.HOST_DEVICE_ID);
+        sendNext();
+    }
+
     private void sendNext() {
         byte[] data = sendQueue.poll();
         if (data == null) return;
 
+        sendPacket(data);
+    }
+
+    // 실패한 조각을 그 자리에서 다시 보낸다. 뒤 조각은 기다리므로 순서가 지켜진다
+    private void resend() {
+        byte[] data = sendQueue.getCurrent();
+        if (data == null) return;
+
+        sendPacket(data);
+    }
+
+    private void sendPacket(byte[] data) {
         BluetoothDevice device = centralDevice;
         BluetoothGattCharacteristic characteristic = bluetoothGattServer.getService(GameProfile.GAME_SERVICE).getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
 
@@ -342,10 +364,24 @@ public class Peripheral {
 
         if (!isRequested) {
             Log.i(TAG, "Indicate 거절됨");
-            sendNext();
+            handleSendFailure();
             return;
         }
 
         Log.i(TAG, "Indicate");
+    }
+
+    // 재시도 횟수를 넘으면 연결을 끊는다. 이후는 끊김 → 재접속 흐름이 맡는다
+    private void handleSendFailure() {
+        boolean canRetry = sendQueue.tryRetry();
+        listener.onSendFailed(BleEventListener.HOST_DEVICE_ID, sendQueue.getFailCount());
+        Log.i(TAG, "Indicate 실패 횟수 : " + sendQueue.getFailCount());
+
+        if (!canRetry) {
+            if (centralDevice != null) bluetoothGattServer.cancelConnection(centralDevice);
+            return;
+        }
+
+        bleHandler.postDelayed(this::resend, RETRY_DELAY_MILLIS);
     }
 }

@@ -34,6 +34,7 @@ public class Central {
     // 안드로이드 MTU 최대값
     private static final int REQUESTED_MTU = 517;
     private static final int DEFAULT_MTU = 23;
+    private static final long RETRY_DELAY_MILLIS = 500;
 
     private static Central instance;
 
@@ -336,7 +337,15 @@ public class Central {
                     break;
             }
 
-            // 실패한 데이터는 버리고 다음으로 넘어간다
+            SendQueue queue = sendQueues.get(deviceId);
+            if (queue == null) return;
+
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                handleSendFailure(deviceId);
+                return;
+            }
+
+            if (queue.getFailCount() > 0) listener.onSendRecovered(deviceId);
             sendNext(deviceId);
         }
     };
@@ -391,6 +400,21 @@ public class Central {
         byte[] data = queue.poll();
         if (data == null) return;
 
+        sendPacket(deviceId, data);
+    }
+
+    // 실패한 조각을 그 자리에서 다시 보낸다. 뒤 조각은 기다리므로 순서가 지켜진다
+    private void resend(int deviceId) {
+        SendQueue queue = sendQueues.get(deviceId);
+        if (queue == null) return;
+
+        byte[] data = queue.getCurrent();
+        if (data == null) return;
+
+        sendPacket(deviceId, data);
+    }
+
+    private void sendPacket(int deviceId, byte[] data) {
         BluetoothGatt gatt = connectedGATT.get(deviceId);
         BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);
         BluetoothGattCharacteristic characteristic = service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
@@ -408,7 +432,23 @@ public class Central {
 
         if (!isRequested) {
             Log.i(TAG, "Write 거절됨 : " + deviceId);
-            sendNext(deviceId);
+            handleSendFailure(deviceId);
         }
+    }
+
+    // 재시도 횟수를 넘으면 연결을 끊는다. 이후는 끊김 → 재접속 흐름이 맡는다
+    private void handleSendFailure(int deviceId) {
+        SendQueue queue = sendQueues.get(deviceId);
+        boolean canRetry = queue.tryRetry();
+        listener.onSendFailed(deviceId, queue.getFailCount());
+        Log.i(TAG, "Write 실패 횟수 : " + queue.getFailCount() + ", 기기 : " + deviceId);
+
+        if (!canRetry) {
+            BluetoothGatt gatt = connectedGATT.get(deviceId);
+            gatt.disconnect();
+            return;
+        }
+
+        bleHandler.postDelayed(() -> resend(deviceId), RETRY_DELAY_MILLIS);
     }
 }
