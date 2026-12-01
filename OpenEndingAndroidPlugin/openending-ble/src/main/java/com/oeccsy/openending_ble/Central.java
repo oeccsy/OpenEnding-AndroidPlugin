@@ -233,11 +233,11 @@ public class Central {
             switch (status) {
                 case BluetoothGatt.GATT_SUCCESS:
                     mtuByDevice.put(deviceId, mtu);
-                    Log.i(TAG, "mtu 변경 성공 : " + mtu);
+                    Log.i(TAG, "MTU 변경 성공 : " + mtu);
                     break;
                 default:
                     mtuByDevice.put(deviceId, DEFAULT_MTU);
-                    Log.i(TAG, "mtu 변경 실패, 기본 MTU로 진행 : " + status);
+                    Log.i(TAG, "MTU 변경 실패, 기본 MTU로 진행 : " + status);
                     break;
             }
 
@@ -251,7 +251,7 @@ public class Central {
 
             switch (status) {
                 case BluetoothGatt.GATT_SUCCESS:
-                    Log.i(TAG, "service 발견 성공 : " + deviceId);
+                    Log.i(TAG, "Service 발견 성공 : " + deviceId);
 
                     BluetoothGattService service = gatt.getService(GameProfile.GAME_SERVICE);
                     BluetoothGattCharacteristic characteristic = service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA);
@@ -267,12 +267,12 @@ public class Central {
                         gatt.writeDescriptor(descriptor);
                     }
 
-                    Log.i(TAG, "descriptor 설정 : " + deviceId);
+                    Log.i(TAG, "Descriptor 설정 : " + deviceId);
                     break;
                 default:
                     // 반쯤 연결된 상태로 남지 않게 끊는다
                     gatt.disconnect();
-                    Log.i(TAG, "service 발견 실패 : " + deviceId);
+                    Log.i(TAG, "Service 발견 실패 : " + deviceId);
                     break;
             }
         }
@@ -286,11 +286,11 @@ public class Central {
             switch (status) {
                 case BluetoothGatt.GATT_SUCCESS:
                     listener.onDeviceConnected(deviceId);
-                    Log.i(TAG, "descriptor 설정 완료 : " + deviceId);
+                    Log.i(TAG, "Descriptor 설정 완료 : " + deviceId);
                     break;
                 default:
                     gatt.disconnect();
-                    Log.i(TAG, "descriptor 설정 실패 : " + deviceId);
+                    Log.i(TAG, "Descriptor 설정 실패 : " + deviceId);
                     break;
             }
         }

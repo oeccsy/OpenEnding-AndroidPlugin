@@ -229,7 +229,7 @@ public class Peripheral {
         @Override
         public void onNotificationSent(BluetoothDevice device, int status) {
             super.onNotificationSent(device, status);
-            if (status != BluetoothGatt.GATT_SUCCESS) Log.i(TAG, "indicate 실패 : " + status);
+            if (status != BluetoothGatt.GATT_SUCCESS) Log.i(TAG, "Indicate 실패 : " + status);
 
             // 실패한 데이터는 버리고 다음으로 넘어간다
             bleHandler.post(Peripheral.this::sendNext);
@@ -279,7 +279,7 @@ public class Peripheral {
 
     private void handleMtuChanged(int mtu) {
         this.mtu = mtu;
-        Log.i(TAG, "mtu 변경 : " + mtu);
+        Log.i(TAG, "MTU 변경 : " + mtu);
     }
 
     private void handleReceivedData(byte[] value) {
@@ -296,13 +296,13 @@ public class Peripheral {
     // Peripheral -> Central 송신
     private void indicate(byte[] data) {
         if (centralDevice == null) {
-            Log.i(TAG, "indicate 건너뜀, 연결된 Central 없음");
+            Log.i(TAG, "Indicate 건너뜀, 연결된 Central 없음");
             return;
         }
 
         List<byte[]> packets = packetSplitter.split(data, mtu);
         if (packets.isEmpty()) {
-            Log.i(TAG, "indicate 건너뜀, 데이터가 너무 큼 : " + data.length);
+            Log.i(TAG, "Indicate 건너뜀, 데이터가 너무 큼 : " + data.length);
             return;
         }
 
@@ -330,11 +330,11 @@ public class Peripheral {
         }
 
         if (!isRequested) {
-            Log.i(TAG, "indicate 거절됨");
+            Log.i(TAG, "Indicate 거절됨");
             sendNext();
             return;
         }
 
-        Log.i(TAG, "indicate");
+        Log.i(TAG, "Indicate");
     }
 }
