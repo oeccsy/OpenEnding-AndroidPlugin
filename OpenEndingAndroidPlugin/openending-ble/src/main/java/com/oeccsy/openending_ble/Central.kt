@@ -10,9 +10,9 @@ import kotlinx.coroutines.launch
 
 class Central(private val listener: BleEventListener) {
     private val scanner = Scanner(::onFound, ::onScanFailed, ::onScanTimeout)
-    private val connector = Connector(::onDisconnected)
-    private val packetSplitter = PacketSplitter()
+    private val connector = Connector(::onDataReceived, ::onDisconnected)
     private val packetMergers = mutableMapOf<Int, PacketMerger>()
+    private val packetSplitter = PacketSplitter()
 
     private val peripherals = mutableMapOf<Int, PeripheralInfo>()
 
@@ -36,8 +36,8 @@ class Central(private val listener: BleEventListener) {
         scope.launch {
             scanner.stopScan()
             connector.close()
-            peripherals.clear()
             packetMergers.clear()
+            peripherals.clear()
         }
     }
 
@@ -62,14 +62,19 @@ class Central(private val listener: BleEventListener) {
         if (!isIndicationEnabled) return connector.disconnect(gatt, SETUP_FAILED_STATUS)
 
         if (!connector.isConnected(gatt)) return
-        peripherals[deviceId] = PeripheralInfo(deviceId, gatt, mtu)
         packetMergers[deviceId] = PacketMerger()
+        peripherals[deviceId] = PeripheralInfo(deviceId, gatt, mtu)
         listener.onDeviceReady(deviceId)
     }
 
+    private fun onDataReceived(deviceId: Int, packet: ByteArray) {
+        val data = packetMergers[deviceId]?.add(packet) ?: return
+        listener.onDataReceived(deviceId, data)
+    }
+
     private fun onDisconnected(deviceId: Int, status: Int) {
-        peripherals.remove(deviceId)
         packetMergers.remove(deviceId)
+        peripherals.remove(deviceId)
         listener.onDeviceDisconnected(deviceId, status)
     }
 
