@@ -1,86 +1,22 @@
 package com.oeccsy.openending_ble
 
 import android.annotation.SuppressLint
-import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattDescriptor
-import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanFilter
-import android.bluetooth.le.ScanResult
-import android.bluetooth.le.ScanSettings
-import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelUuid
-import com.oeccsy.openending_ble.data.ScanEvent
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ReceiveChannel
 
 @SuppressLint("MissingPermission")
 internal class CentralConnectSystem {
     private val handler = Handler(Looper.getMainLooper())
-    private val bluetoothAdapter: BluetoothAdapter = (UnityContext.getContext().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
 
-    private var scanEvents: Channel<ScanEvent>? = null
     private val gattCallbacks = mutableMapOf<BluetoothGatt, GattCallback>()
-
-    fun startScan(timeoutMillis: Long): ReceiveChannel<ScanEvent> {
-        scanEvents?.cancel()
-
-        val events = Channel<ScanEvent>(Channel.UNLIMITED)
-        scanEvents = events
-
-        val scanner = bluetoothAdapter.bluetoothLeScanner
-        if (scanner == null) {
-            events.trySend(ScanEvent.Failed(ScanCallback.SCAN_FAILED_INTERNAL_ERROR))
-            events.close()
-            return events
-        }
-
-        val callback = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val deviceId = readDeviceId(result) ?: return
-                events.trySend(ScanEvent.Found(deviceId, result.device))
-            }
-
-            override fun onScanFailed(errorCode: Int) {
-                events.trySend(ScanEvent.Failed(errorCode))
-                events.close()
-            }
-        }
-        val timeoutTask = Runnable {
-            events.trySend(ScanEvent.Timeout)
-            events.close()
-        }
-
-        events.invokeOnClose {
-            handler.removeCallbacks(timeoutTask)
-            if (bluetoothAdapter.isEnabled) scanner.stopScan(callback)
-        }
-
-        val filter = ScanFilter.Builder()
-            .setServiceUuid(ParcelUuid(GameProfile.GAME_SERVICE))
-            .build()
-        val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-            .build()
-
-        handler.postDelayed(timeoutTask, timeoutMillis)
-        scanner.startScan(listOf(filter), settings, callback)
-        return events
-    }
-
-    fun stopScan() {
-        scanEvents?.cancel()
-        scanEvents = null
-    }
 
     suspend fun connect(device: BluetoothDevice): BluetoothGatt? {
         val callback = GattCallback()
@@ -132,13 +68,6 @@ internal class CentralConnectSystem {
         gattCallbacks.remove(gatt)
         gatt.disconnect()
         gatt.close()
-    }
-
-    private fun readDeviceId(result: ScanResult): Int? {
-        val serviceData = result.scanRecord?.getServiceData(ParcelUuid(GameProfile.GAME_SERVICE))
-        if (serviceData == null || serviceData.isEmpty()) return null
-
-        return serviceData[0].toInt() and 0xFF
     }
 
     @Suppress("DEPRECATION")

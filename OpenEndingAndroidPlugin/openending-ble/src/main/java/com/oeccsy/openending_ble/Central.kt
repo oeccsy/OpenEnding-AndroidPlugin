@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 class Central(private val listener: BleEventListener) {
     private val connectingIds = mutableSetOf<Int>()
     private val peripherals = mutableMapOf<Int, PeripheralInfo>()
+    private val scanSystem = ScanSystem()
     private val connectSystem = CentralConnectSystem()
     private val packetMergers = mutableMapOf<Int, PacketMerger>()
     private val packetSplitter = PacketSplitter()
@@ -23,7 +24,7 @@ class Central(private val listener: BleEventListener) {
     fun close(): Unit = TODO()
 
     private suspend fun scan() {
-        val events = connectSystem.startScan(SCAN_TIMEOUT_MILLIS)
+        val events = scanSystem.startScan(SCAN_TIMEOUT_MILLIS)
 
         while (true) {
             val event = events.receive()
