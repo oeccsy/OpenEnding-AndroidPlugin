@@ -5,25 +5,38 @@ import com.oeccsy.openending_ble.data.PeripheralInfo
 import com.oeccsy.openending_ble.data.ScanEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class Central(private val listener: BleEventListener) {
-    private val peripherals = mutableMapOf<Int, PeripheralInfo>()
-    private val scanOperations = ScanOperations()
-    private val connectOperations = ConnectOperations()
-    private val packetMergers = mutableMapOf<Int, PacketMerger>()
+    private val scanner = Scanner()
+    private val connector = Connector()
     private val packetSplitter = PacketSplitter()
+    private val packetMergers = mutableMapOf<Int, PacketMerger>()
+
+    private val peripherals = mutableMapOf<Int, PeripheralInfo>()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var scanJob: Job? = null
 
-    fun startScan(): Unit = TODO()
-    fun stopScan(): Unit = TODO()
+    fun startScan() {
+        if (!BlePermission.isBluetoothEnabled()) return
+        if (scanJob?.isActive == true) return
+        
+        scanJob = scope.launch { scan() }
+    }
+
+    fun stopScan() {
+        scanJob?.cancel()
+        scope.launch { scanner.stopScan() }
+    }
+
     fun send(deviceId: Int, data: ByteArray): Unit = TODO()
     fun close(): Unit = TODO()
 
     private suspend fun scan() {
-        val events = scanOperations.startScan(SCAN_TIMEOUT_MILLIS)
+        val events = scanner.startScan(SCAN_TIMEOUT_MILLIS)
 
         while (true) {
             val event = events.receive()
@@ -36,22 +49,22 @@ class Central(private val listener: BleEventListener) {
     }
 
     private suspend fun connect(deviceId: Int, device: BluetoothDevice) {
-        if (!connectOperations.isConnectable(deviceId)) return
+        if (!connector.isConnectable(deviceId)) return
 
-        val gatt = connectOperations.connect(deviceId, device) ?: return
+        val gatt = connector.connect(deviceId, device) ?: return
         listener.onDeviceConnected(deviceId)
 
-        val mtu = connectOperations.requestMtu(gatt) ?: DEFAULT_MTU
+        val mtu = connector.requestMtu(gatt) ?: DEFAULT_MTU
 
-        val isDiscovered = connectOperations.discoverServices(gatt)
+        val isDiscovered = connector.discoverServices(gatt)
         if (!isDiscovered) {
-            connectOperations.disconnect(gatt)
+            connector.disconnect(gatt)
             return listener.onDeviceDisconnected(deviceId, SETUP_FAILED_STATUS)
         }
 
-        val isIndicationEnabled = connectOperations.enableIndication(gatt)
+        val isIndicationEnabled = connector.enableIndication(gatt)
         if (!isIndicationEnabled) {
-            connectOperations.disconnect(gatt)
+            connector.disconnect(gatt)
             return listener.onDeviceDisconnected(deviceId, SETUP_FAILED_STATUS)
         }
 

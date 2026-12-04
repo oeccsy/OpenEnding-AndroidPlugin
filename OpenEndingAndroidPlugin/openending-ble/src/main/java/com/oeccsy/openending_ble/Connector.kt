@@ -13,7 +13,7 @@ import android.os.Looper
 import kotlinx.coroutines.CompletableDeferred
 
 @SuppressLint("MissingPermission")
-internal class ConnectOperations {
+internal class Connector {
     private val handler = Handler(Looper.getMainLooper())
 
     private val gattCallbacks = mutableMapOf<BluetoothGatt, GattCallback>()

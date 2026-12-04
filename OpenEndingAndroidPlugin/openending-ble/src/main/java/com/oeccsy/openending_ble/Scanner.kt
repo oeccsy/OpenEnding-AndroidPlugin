@@ -16,7 +16,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 
 @SuppressLint("MissingPermission")
-internal class ScanOperations {
+internal class Scanner {
     private val bluetoothAdapter: BluetoothAdapter = (UnityContext.getContext().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     private val handler = Handler(Looper.getMainLooper())
 
@@ -35,11 +35,10 @@ internal class ScanOperations {
 
     fun startScan(timeoutMillis: Long): ReceiveChannel<ScanEvent> {
         val events = Channel<ScanEvent>(Channel.UNLIMITED)
-        eventChannel?.cancel()
         eventChannel = events
 
-        val scanner = bluetoothAdapter.bluetoothLeScanner
-        if (scanner == null) {
+        val bleScanner = bluetoothAdapter.bluetoothLeScanner
+        if (bleScanner == null) {
             events.trySend(ScanEvent.Failed(ScanCallback.SCAN_FAILED_INTERNAL_ERROR))
             events.close()
             return events
@@ -51,8 +50,9 @@ internal class ScanOperations {
         }
 
         events.invokeOnClose {
+            eventChannel = null
             handler.removeCallbacks(timeoutTask)
-            if (bluetoothAdapter.isEnabled) scanner.stopScan(scanCallback)
+            if (bluetoothAdapter.isEnabled) bleScanner.stopScan(scanCallback)
         }
 
         val filter = ScanFilter.Builder()
@@ -63,13 +63,12 @@ internal class ScanOperations {
             .build()
 
         handler.postDelayed(timeoutTask, timeoutMillis)
-        scanner.startScan(listOf(filter), settings, scanCallback)
+        bleScanner.startScan(listOf(filter), settings, scanCallback)
         return events
     }
 
     fun stopScan() {
         eventChannel?.cancel()
-        eventChannel = null
     }
 
     private fun readDeviceId(result: ScanResult): Int? {
