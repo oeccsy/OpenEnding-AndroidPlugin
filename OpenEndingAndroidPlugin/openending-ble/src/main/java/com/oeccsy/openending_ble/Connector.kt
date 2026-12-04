@@ -13,7 +13,7 @@ import android.os.Looper
 import kotlinx.coroutines.CompletableDeferred
 
 @SuppressLint("MissingPermission")
-internal class Connector {
+internal class Connector(private val onDisconnected: (deviceId: Int, status: Int) -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
 
     private val gattCallbacks = mutableMapOf<BluetoothGatt, GattCallback>()
@@ -21,6 +21,7 @@ internal class Connector {
     private val connectedIds = mutableMapOf<BluetoothGatt, Int>()
 
     fun isConnectable(deviceId: Int): Boolean = (deviceId !in connectingIds.values) && (deviceId !in connectedIds.values)
+    fun isConnected(gatt: BluetoothGatt): Boolean = gatt in connectedIds
 
     suspend fun connect(deviceId: Int, device: BluetoothDevice): BluetoothGatt? {
         val callback = GattCallback()
@@ -29,10 +30,8 @@ internal class Connector {
         connectingIds[gatt] = deviceId
 
         val isConnected = callback.connectResult.await()
-        if (!isConnected) {
-            disconnect(gatt)
-            return null
-        }
+        if (!isConnected) return null
+        if (gatt !in connectingIds) return null
 
         connectingIds.remove(gatt)
         connectedIds[gatt] = deviceId
@@ -68,12 +67,15 @@ internal class Connector {
         return callback.descriptorWriteResult.await()
     }
 
-    fun disconnect(gatt: BluetoothGatt) {
-        gattCallbacks.remove(gatt)
+    fun disconnect(gatt: BluetoothGatt, status: Int) {
+        if (gattCallbacks.remove(gatt) == null) return
+
         connectingIds.remove(gatt)
-        connectedIds.remove(gatt)
+        val deviceId = connectedIds.remove(gatt)
         gatt.disconnect()
         gatt.close()
+
+        if (deviceId != null) onDisconnected(deviceId, status)
     }
 
     @Suppress("DEPRECATION")
@@ -84,7 +86,7 @@ internal class Connector {
         return gatt.writeDescriptor(descriptor)
     }
 
-    private class GattCallback : BluetoothGattCallback() {
+    private inner class GattCallback : BluetoothGattCallback() {
         val connectResult = CompletableDeferred<Boolean>()
         val mtuResult = CompletableDeferred<Int?>()
         val discoverResult = CompletableDeferred<Boolean>()
@@ -100,6 +102,7 @@ internal class Connector {
             mtuResult.complete(null)
             discoverResult.complete(false)
             descriptorWriteResult.complete(false)
+            disconnect(gatt, status)
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {

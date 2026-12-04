@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 
 class Central(private val listener: BleEventListener) {
     private val scanner = Scanner(::onFound, ::onScanFailed, ::onScanTimeout)
-    private val connector = Connector()
+    private val connector = Connector(::onDisconnected)
     private val packetSplitter = PacketSplitter()
     private val packetMergers = mutableMapOf<Int, PacketMerger>()
 
@@ -46,20 +46,21 @@ class Central(private val listener: BleEventListener) {
         val mtu = connector.requestMtu(gatt) ?: DEFAULT_MTU
 
         val isDiscovered = connector.discoverServices(gatt)
-        if (!isDiscovered) {
-            connector.disconnect(gatt)
-            return listener.onDeviceDisconnected(deviceId, SETUP_FAILED_STATUS)
-        }
+        if (!isDiscovered) return connector.disconnect(gatt, SETUP_FAILED_STATUS)
 
         val isIndicationEnabled = connector.enableIndication(gatt)
-        if (!isIndicationEnabled) {
-            connector.disconnect(gatt)
-            return listener.onDeviceDisconnected(deviceId, SETUP_FAILED_STATUS)
-        }
+        if (!isIndicationEnabled) return connector.disconnect(gatt, SETUP_FAILED_STATUS)
 
+        if (!connector.isConnected(gatt)) return
         peripherals[deviceId] = PeripheralInfo(deviceId, gatt, mtu)
         packetMergers[deviceId] = PacketMerger()
         listener.onDeviceReady(deviceId)
+    }
+
+    private fun onDisconnected(deviceId: Int, status: Int) {
+        peripherals.remove(deviceId)
+        packetMergers.remove(deviceId)
+        listener.onDeviceDisconnected(deviceId, status)
     }
 
     companion object {
