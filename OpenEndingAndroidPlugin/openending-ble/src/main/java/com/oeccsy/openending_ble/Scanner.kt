@@ -2,6 +2,7 @@ package com.oeccsy.openending_ble
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
@@ -11,49 +12,34 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
-import com.oeccsy.openending_ble.data.ScanEvent
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ReceiveChannel
 
 @SuppressLint("MissingPermission")
-internal class Scanner {
+internal class Scanner(private val onFound: (deviceId: Int, device: BluetoothDevice) -> Unit, private val onFailed: (errorCode: Int) -> Unit, private val onTimeout: () -> Unit) {
     private val bluetoothAdapter: BluetoothAdapter = (UnityContext.getContext().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     private val handler = Handler(Looper.getMainLooper())
 
-    private var eventChannel: Channel<ScanEvent>? = null
+    private var isScanning = false
+    private val timeoutTask = Runnable {
+        stopScan()
+        onTimeout()
+    }
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
+            if (!isScanning) return
             val deviceId = readDeviceId(result) ?: return
-            eventChannel?.trySend(ScanEvent.Found(deviceId, result.device))
+            onFound(deviceId, result.device)
         }
 
         override fun onScanFailed(errorCode: Int) {
-            eventChannel?.trySend(ScanEvent.Failed(errorCode))
-            eventChannel?.close()
+            stopScan()
+            onFailed(errorCode)
         }
     }
 
-    fun startScan(timeoutMillis: Long): ReceiveChannel<ScanEvent> {
-        val events = Channel<ScanEvent>(Channel.UNLIMITED)
-        eventChannel = events
+    fun startScan(timeoutMillis: Long) {
+        if (isScanning) return
 
-        val bleScanner = bluetoothAdapter.bluetoothLeScanner
-        if (bleScanner == null) {
-            events.trySend(ScanEvent.Failed(ScanCallback.SCAN_FAILED_INTERNAL_ERROR))
-            events.close()
-            return events
-        }
-
-        val timeoutTask = Runnable {
-            events.trySend(ScanEvent.Timeout)
-            events.close()
-        }
-
-        events.invokeOnClose {
-            eventChannel = null
-            handler.removeCallbacks(timeoutTask)
-            if (bluetoothAdapter.isEnabled) bleScanner.stopScan(scanCallback)
-        }
+        val bleScanner = bluetoothAdapter.bluetoothLeScanner ?: return onFailed(ScanCallback.SCAN_FAILED_INTERNAL_ERROR)
 
         val filter = ScanFilter.Builder()
             .setServiceUuid(ParcelUuid(GameProfile.GAME_SERVICE))
@@ -62,13 +48,17 @@ internal class Scanner {
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
 
+        isScanning = true
         handler.postDelayed(timeoutTask, timeoutMillis)
         bleScanner.startScan(listOf(filter), settings, scanCallback)
-        return events
     }
 
     fun stopScan() {
-        eventChannel?.cancel()
+        if (!isScanning) return
+
+        isScanning = false
+        handler.removeCallbacks(timeoutTask)
+        if (bluetoothAdapter.isEnabled) bluetoothAdapter.bluetoothLeScanner?.stopScan(scanCallback)
     }
 
     private fun readDeviceId(result: ScanResult): Int? {
