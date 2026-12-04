@@ -78,6 +78,17 @@ internal class Connector(private val onDisconnected: (deviceId: Int, status: Int
         if (deviceId != null) onDisconnected(deviceId, status)
     }
 
+    fun close() {
+        for (gatt in gattCallbacks.keys) {
+            gatt.disconnect()
+            gatt.close()
+        }
+
+        gattCallbacks.clear()
+        connectingIds.clear()
+        connectedIds.clear()
+    }
+
     @Suppress("DEPRECATION")
     private fun writeDescriptor(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, value: ByteArray): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return gatt.writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS

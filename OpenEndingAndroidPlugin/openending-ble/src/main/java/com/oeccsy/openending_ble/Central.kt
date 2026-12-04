@@ -5,6 +5,7 @@ import com.oeccsy.openending_ble.data.PeripheralInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 
 class Central(private val listener: BleEventListener) {
@@ -29,7 +30,16 @@ class Central(private val listener: BleEventListener) {
     }
 
     fun send(deviceId: Int, data: ByteArray): Unit = TODO()
-    fun close(): Unit = TODO()
+
+    fun close() {
+        scope.coroutineContext.cancelChildren()
+        scope.launch {
+            scanner.stopScan()
+            connector.close()
+            peripherals.clear()
+            packetMergers.clear()
+        }
+    }
 
     private fun onFound(deviceId: Int, device: BluetoothDevice) {
         scope.launch { connect(deviceId, device) }
