@@ -16,7 +16,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 
 @SuppressLint("MissingPermission")
-internal class ScanSystem {
+internal class ScanOperations {
     private val bluetoothAdapter: BluetoothAdapter = (UnityContext.getContext().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     private val handler = Handler(Looper.getMainLooper())
 

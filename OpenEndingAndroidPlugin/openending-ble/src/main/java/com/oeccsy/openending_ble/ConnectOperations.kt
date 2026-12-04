@@ -13,24 +13,30 @@ import android.os.Looper
 import kotlinx.coroutines.CompletableDeferred
 
 @SuppressLint("MissingPermission")
-internal class CentralConnectSystem {
+internal class ConnectOperations {
     private val handler = Handler(Looper.getMainLooper())
 
     private val gattCallbacks = mutableMapOf<BluetoothGatt, GattCallback>()
+    private val connectingIds = mutableMapOf<BluetoothGatt, Int>()
+    private val connectedIds = mutableMapOf<BluetoothGatt, Int>()
 
-    suspend fun connect(device: BluetoothDevice): BluetoothGatt? {
+    fun isConnectable(deviceId: Int): Boolean = (deviceId !in connectingIds.values) && (deviceId !in connectedIds.values)
+
+    suspend fun connect(deviceId: Int, device: BluetoothDevice): BluetoothGatt? {
         val callback = GattCallback()
-        val gatt = device.connectGatt(
-            UnityContext.getContext(), false, callback,
-            BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler,
-        ) ?: return null
+        val gatt = device.connectGatt(UnityContext.getContext(), false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler) ?: return null
         gattCallbacks[gatt] = callback
+        connectingIds[gatt] = deviceId
 
         val isConnected = callback.connectResult.await()
         if (!isConnected) {
             disconnect(gatt)
             return null
         }
+
+        connectingIds.remove(gatt)
+        connectedIds[gatt] = deviceId
+
         return gatt
     }
 
@@ -48,14 +54,12 @@ internal class CentralConnectSystem {
         val isDiscovered = callback.discoverResult.await()
         if (!isDiscovered) return false
 
-        return gatt.getService(GameProfile.GAME_SERVICE)
-            ?.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) != null
+        return gatt.getService(GameProfile.GAME_SERVICE)?.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) != null
     }
 
     suspend fun enableIndication(gatt: BluetoothGatt): Boolean {
         val callback = gattCallbacks[gatt] ?: return false
-        val characteristic = gatt.getService(GameProfile.GAME_SERVICE)
-            ?.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) ?: return false
+        val characteristic = gatt.getService(GameProfile.GAME_SERVICE)?.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) ?: return false
         val descriptor = characteristic.getDescriptor(GameProfile.CLIENT_CHARACTERISTIC_CONFIG) ?: return false
 
         if (!gatt.setCharacteristicNotification(characteristic, true)) return false
@@ -66,6 +70,8 @@ internal class CentralConnectSystem {
 
     fun disconnect(gatt: BluetoothGatt) {
         gattCallbacks.remove(gatt)
+        connectingIds.remove(gatt)
+        connectedIds.remove(gatt)
         gatt.disconnect()
         gatt.close()
     }
@@ -78,7 +84,6 @@ internal class CentralConnectSystem {
         return gatt.writeDescriptor(descriptor)
     }
 
-    // 연결 하나의 콜백 결과를 기다리는 자리. 끊기면 남은 자리를 모두 실패로 채운다
     private class GattCallback : BluetoothGattCallback() {
         val connectResult = CompletableDeferred<Boolean>()
         val mtuResult = CompletableDeferred<Int?>()

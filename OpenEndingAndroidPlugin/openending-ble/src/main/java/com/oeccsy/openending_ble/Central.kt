@@ -9,10 +9,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class Central(private val listener: BleEventListener) {
-    private val connectingIds = mutableSetOf<Int>()
     private val peripherals = mutableMapOf<Int, PeripheralInfo>()
-    private val scanSystem = ScanSystem()
-    private val connectSystem = CentralConnectSystem()
+    private val scanOperations = ScanOperations()
+    private val connectOperations = ConnectOperations()
     private val packetMergers = mutableMapOf<Int, PacketMerger>()
     private val packetSplitter = PacketSplitter()
 
@@ -24,7 +23,7 @@ class Central(private val listener: BleEventListener) {
     fun close(): Unit = TODO()
 
     private suspend fun scan() {
-        val events = scanSystem.startScan(SCAN_TIMEOUT_MILLIS)
+        val events = scanOperations.startScan(SCAN_TIMEOUT_MILLIS)
 
         while (true) {
             val event = events.receive()
@@ -37,33 +36,25 @@ class Central(private val listener: BleEventListener) {
     }
 
     private suspend fun connect(deviceId: Int, device: BluetoothDevice) {
-        if (deviceId in connectingIds || deviceId in peripherals) return
-        connectingIds.add(deviceId)
+        if (!connectOperations.isConnectable(deviceId)) return
 
-        val gatt = connectSystem.connect(device)
-        if (gatt == null) {
-            connectingIds.remove(deviceId)
-            return
-        }
+        val gatt = connectOperations.connect(deviceId, device) ?: return
         listener.onDeviceConnected(deviceId)
 
-        val mtu = connectSystem.requestMtu(gatt) ?: DEFAULT_MTU
+        val mtu = connectOperations.requestMtu(gatt) ?: DEFAULT_MTU
 
-        val isDiscovered = connectSystem.discoverServices(gatt)
+        val isDiscovered = connectOperations.discoverServices(gatt)
         if (!isDiscovered) {
-            connectingIds.remove(deviceId)
-            connectSystem.disconnect(gatt)
+            connectOperations.disconnect(gatt)
             return listener.onDeviceDisconnected(deviceId, SETUP_FAILED_STATUS)
         }
 
-        val isIndicationEnabled = connectSystem.enableIndication(gatt)
+        val isIndicationEnabled = connectOperations.enableIndication(gatt)
         if (!isIndicationEnabled) {
-            connectingIds.remove(deviceId)
-            connectSystem.disconnect(gatt)
+            connectOperations.disconnect(gatt)
             return listener.onDeviceDisconnected(deviceId, SETUP_FAILED_STATUS)
         }
 
-        connectingIds.remove(deviceId)
         peripherals[deviceId] = PeripheralInfo(deviceId, gatt, mtu)
         packetMergers[deviceId] = PacketMerger()
         listener.onDeviceReady(deviceId)
