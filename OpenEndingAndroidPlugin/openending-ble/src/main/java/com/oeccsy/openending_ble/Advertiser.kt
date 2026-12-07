@@ -1,0 +1,64 @@
+package com.oeccsy.openending_ble
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.AdvertiseCallback
+import android.bluetooth.le.AdvertiseData
+import android.bluetooth.le.AdvertiseSettings
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelUuid
+
+@SuppressLint("MissingPermission")
+internal class Advertiser(private val onFailed: (errorCode: Int) -> Unit, private val onTimeout: () -> Unit) {
+    private val bluetoothAdapter: BluetoothAdapter = (UnityContext.getContext().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var isAdvertising = false
+    private val timeoutTask = Runnable {
+        stopAdvertise()
+        onTimeout()
+    }
+    private val advertiseCallback = object : AdvertiseCallback() {
+        override fun onStartFailure(errorCode: Int) {
+            stopAdvertise()
+            onFailed(errorCode)
+        }
+    }
+
+    fun startAdvertise(deviceId: Int, timeoutMillis: Long) {
+        if (isAdvertising) return
+
+        val bleAdvertiser = bluetoothAdapter.bluetoothLeAdvertiser ?: return onFailed(AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR)
+
+        val settings = AdvertiseSettings.Builder()
+            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_LOW)
+            .setConnectable(true)
+            .setTimeout(0)
+            .build()
+        val data = AdvertiseData.Builder()
+            .setIncludeDeviceName(false)
+            .setIncludeTxPowerLevel(false)
+            .addServiceUuid(ParcelUuid(GameProfile.GAME_SERVICE))
+            .build()
+        val scanResponse = AdvertiseData.Builder()
+            .setIncludeDeviceName(false)
+            .addServiceData(ParcelUuid(GameProfile.GAME_SERVICE), byteArrayOf(deviceId.toByte()))
+            .build()
+
+        isAdvertising = true
+        handler.postDelayed(timeoutTask, timeoutMillis)
+        bleAdvertiser.startAdvertising(settings, data, scanResponse, advertiseCallback)
+    }
+
+    fun stopAdvertise() {
+        if (!isAdvertising) return
+
+        isAdvertising = false
+        handler.removeCallbacks(timeoutTask)
+        if (bluetoothAdapter.isEnabled) bluetoothAdapter.bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback)
+    }
+}

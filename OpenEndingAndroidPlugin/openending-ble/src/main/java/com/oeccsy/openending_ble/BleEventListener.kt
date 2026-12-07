@@ -2,9 +2,9 @@ package com.oeccsy.openending_ble
 
 interface BleEventListener {
     fun onDeviceConnected(deviceId: Int)
+    fun onDeviceReady(deviceId: Int)
     fun onDeviceDisconnected(deviceId: Int, status: Int)
 
-    fun onDeviceReady(deviceId: Int)
     fun onScanFailed(errorCode: Int)
     fun onScanTimeout()
     fun onAdvertiseFailed(errorCode: Int)

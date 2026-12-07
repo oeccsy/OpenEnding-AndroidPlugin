@@ -14,7 +14,7 @@ import android.os.Looper
 import kotlinx.coroutines.CompletableDeferred
 
 @SuppressLint("MissingPermission")
-internal class Connector(private val onReceived: (deviceId: Int, packet: ByteArray) -> Unit, private val onDisconnected: (deviceId: Int, status: Int) -> Unit) {
+internal class Connector(private val onDataReceived: (deviceId: Int, packet: ByteArray) -> Unit, private val onDisconnected: (deviceId: Int, status: Int) -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
 
     private val gattCallbacks = mutableMapOf<BluetoothGatt, GattCallback>()
@@ -170,12 +170,12 @@ internal class Connector(private val onReceived: (deviceId: Int, packet: ByteArr
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
 
             val deviceId = connectedIds[gatt] ?: return
-            onReceived(deviceId, characteristic.value)
+            onDataReceived(deviceId, characteristic.value)
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
             val deviceId = connectedIds[gatt] ?: return
-            onReceived(deviceId, value)
+            onDataReceived(deviceId, value)
         }
     }
 
