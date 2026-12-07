@@ -68,6 +68,16 @@ internal class Connector(private val onReceived: (deviceId: Int, packet: ByteArr
         return callback.descriptorWriteResult.await()
     }
 
+    suspend fun write(gatt: BluetoothGatt, packet: ByteArray): Boolean {
+        val callback = gattCallbacks[gatt] ?: return false
+        val characteristic = gatt.getService(GameProfile.GAME_SERVICE)?.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) ?: return false
+
+        callback.writeResult = CompletableDeferred()
+        if (!writeCharacteristic(gatt, characteristic, packet)) return false
+
+        return callback.writeResult.await()
+    }
+
     fun disconnect(gatt: BluetoothGatt, status: Int) {
         if (gattCallbacks.remove(gatt) == null) return
 
@@ -92,10 +102,25 @@ internal class Connector(private val onReceived: (deviceId: Int, packet: ByteArr
 
     @Suppress("DEPRECATION")
     private fun writeDescriptor(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, value: ByteArray): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return gatt.writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val status = gatt.writeDescriptor(descriptor, value)
+            return status == BluetoothStatusCodes.SUCCESS
+        }
 
         descriptor.value = value
         return gatt.writeDescriptor(descriptor)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun writeCharacteristic(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val status = gatt.writeCharacteristic(characteristic, value, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            return status == BluetoothStatusCodes.SUCCESS
+        }
+
+        characteristic.value = value
+        characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        return gatt.writeCharacteristic(characteristic)
     }
 
     private inner class GattCallback : BluetoothGattCallback() {
@@ -103,6 +128,7 @@ internal class Connector(private val onReceived: (deviceId: Int, packet: ByteArr
         val mtuResult = CompletableDeferred<Int?>()
         val discoverResult = CompletableDeferred<Boolean>()
         val descriptorWriteResult = CompletableDeferred<Boolean>()
+        var writeResult = CompletableDeferred<Boolean>()
 
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
@@ -114,6 +140,7 @@ internal class Connector(private val onReceived: (deviceId: Int, packet: ByteArr
             mtuResult.complete(null)
             discoverResult.complete(false)
             descriptorWriteResult.complete(false)
+            writeResult.complete(false)
             disconnect(gatt, status)
         }
 
@@ -133,7 +160,11 @@ internal class Connector(private val onReceived: (deviceId: Int, packet: ByteArr
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             descriptorWriteResult.complete(status == BluetoothGatt.GATT_SUCCESS)
         }
-        
+
+        override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            writeResult.complete(status == BluetoothGatt.GATT_SUCCESS)
+        }
+
         @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
