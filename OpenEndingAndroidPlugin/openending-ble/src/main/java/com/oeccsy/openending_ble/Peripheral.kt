@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class Peripheral(private val deviceId: Int, private val listener: BleEventListener) {
+class Peripheral(private val listener: BleEventListener) {
     private var central: CentralInfo? = null
     private val advertiser = Advertiser(::onAdvertiseFailed, ::onAdvertiseTimeout)
     private val gattServer = GattServer(::onConnected, ::onMtuChanged, ::onReady, ::onDataReceived, ::onDisconnected)
@@ -28,11 +28,11 @@ class Peripheral(private val deviceId: Int, private val listener: BleEventListen
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    fun startAdvertise() {
+    fun startAdvertise(deviceId: Int) {
         if (!BlePermission.isBluetoothEnabled()) return
         if (!BlePermission.isPermissionGranted()) return
 
-        scope.launch { advertise() }
+        scope.launch { advertise(deviceId) }
     }
 
     fun stopAdvertise() {
@@ -53,7 +53,7 @@ class Peripheral(private val deviceId: Int, private val listener: BleEventListen
         }
     }
 
-    private suspend fun advertise() {
+    private suspend fun advertise(deviceId: Int) {
         if (central != null) return
 
         val isOpened = gattServer.open()
