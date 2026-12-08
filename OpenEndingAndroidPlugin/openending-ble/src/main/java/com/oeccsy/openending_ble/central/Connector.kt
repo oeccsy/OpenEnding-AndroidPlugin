@@ -1,4 +1,4 @@
-package com.oeccsy.openending_ble
+package com.oeccsy.openending_ble.central
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
@@ -11,6 +11,8 @@ import android.bluetooth.BluetoothStatusCodes
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.oeccsy.openending_ble.common.GameProfile
+import com.oeccsy.openending_ble.common.UnityContext
 import kotlinx.coroutines.CompletableDeferred
 
 @SuppressLint("MissingPermission")

@@ -1,4 +1,4 @@
-package com.oeccsy.openending_ble
+package com.oeccsy.openending_ble.common
 
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor

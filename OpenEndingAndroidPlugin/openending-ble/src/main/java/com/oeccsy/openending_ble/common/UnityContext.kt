@@ -1,4 +1,4 @@
-package com.oeccsy.openending_ble
+package com.oeccsy.openending_ble.common
 
 import android.app.Activity
 import android.content.Context

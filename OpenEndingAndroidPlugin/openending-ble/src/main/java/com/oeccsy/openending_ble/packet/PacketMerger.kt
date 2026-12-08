@@ -1,4 +1,4 @@
-package com.oeccsy.openending_ble
+package com.oeccsy.openending_ble.packet
 
 import android.util.Log
 import java.io.ByteArrayOutputStream

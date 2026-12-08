@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import com.oeccsy.openending_ble.common.UnityContext
 
 object BlePermission {
     private const val REQUEST_PERMISSION_CODE = 1030

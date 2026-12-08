@@ -1,4 +1,4 @@
-package com.oeccsy.openending_ble
+package com.oeccsy.openending_ble.central
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
@@ -12,6 +12,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import com.oeccsy.openending_ble.common.GameProfile
+import com.oeccsy.openending_ble.common.UnityContext
 
 @SuppressLint("MissingPermission")
 internal class Scanner(private val onFound: (deviceId: Int, device: BluetoothDevice) -> Unit, private val onFailed: (errorCode: Int) -> Unit, private val onTimeout: () -> Unit) {

@@ -2,7 +2,11 @@ package com.oeccsy.openending_ble
 
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
+import com.oeccsy.openending_ble.central.Connector
+import com.oeccsy.openending_ble.central.Scanner
 import com.oeccsy.openending_ble.data.PeripheralInfo
+import com.oeccsy.openending_ble.packet.PacketMerger
+import com.oeccsy.openending_ble.packet.PacketSplitter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
