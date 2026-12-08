@@ -13,7 +13,7 @@ import android.os.ParcelUuid
 
 @SuppressLint("MissingPermission")
 internal class Advertiser(private val onFailed: (errorCode: Int) -> Unit, private val onTimeout: () -> Unit) {
-    private val bluetoothAdapter: BluetoothAdapter = (UnityContext.getContext().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+    private val bluetoothAdapter: BluetoothAdapter = (UnityContext.context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     private val handler = Handler(Looper.getMainLooper())
 
     private var isAdvertising = false

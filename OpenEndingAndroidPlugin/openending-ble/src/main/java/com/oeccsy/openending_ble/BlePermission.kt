@@ -23,7 +23,7 @@ object BlePermission {
     )
 
     @JvmStatic fun isBluetoothSupported(): Boolean {
-        val context = UnityContext.getContext()
+        val context = UnityContext.context
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?
         if (manager?.adapter == null) return false
 
@@ -31,17 +31,17 @@ object BlePermission {
     }
 
     @JvmStatic fun isBluetoothEnabled(): Boolean {
-        val manager = UnityContext.getContext().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?
+        val manager = UnityContext.context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?
         return manager?.adapter?.isEnabled == true
     }
 
     @JvmStatic fun isPermissionGranted(): Boolean {
-        val context = UnityContext.getContext()
+        val context = UnityContext.context
         return getRequiredPermissions().all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     }
 
     @JvmStatic fun requestPermission() {
-        UnityContext.getActivity().requestPermissions(getRequiredPermissions(), REQUEST_PERMISSION_CODE)
+        UnityContext.activity.requestPermissions(getRequiredPermissions(), REQUEST_PERMISSION_CODE)
     }
 
     private fun getRequiredPermissions(): Array<String> {

@@ -109,7 +109,7 @@ class Central(private val listener: BleEventListener) {
     }
 
     private fun onDataReceived(deviceId: Int, packet: ByteArray) {
-        val data = packetMergers[deviceId]?.add(packet) ?: return
+        val data = packetMergers[deviceId]?.merge(packet) ?: return
         listener.onDataReceived(deviceId, data)
     }
 

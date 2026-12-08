@@ -118,7 +118,7 @@ class Peripheral(private val deviceId: Int, private val listener: BleEventListen
     private fun onDataReceived(device: BluetoothDevice, packet: ByteArray) {
         if (device != central?.device) return
 
-        val data = packetMerger.add(packet) ?: return
+        val data = packetMerger.merge(packet) ?: return
         listener.onDataReceived(BleEventListener.HOST_DEVICE_ID, data)
     }
 

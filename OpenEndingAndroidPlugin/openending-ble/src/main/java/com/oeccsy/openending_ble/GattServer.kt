@@ -19,7 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 
 @SuppressLint("MissingPermission")
 internal class GattServer(private val onConnected: (device: BluetoothDevice) -> Unit, private val onMtuChanged: (device: BluetoothDevice, mtu: Int) -> Unit, private val onIndicationEnabled: (device: BluetoothDevice) -> Unit, private val onDataReceived: (device: BluetoothDevice, packet: ByteArray) -> Unit, private val onDisconnected: (device: BluetoothDevice, status: Int) -> Unit) {
-    private val bluetoothManager = UnityContext.getContext().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+    private val bluetoothManager = UnityContext.context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     private val handler = Handler(Looper.getMainLooper())
 
     private val serverCallback = GattServerCallback()
@@ -29,11 +29,11 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
     suspend fun open(): Boolean {
         if (server != null) return serverCallback.serviceAddResult.await()
 
-        val gattServer = bluetoothManager.openGattServer(UnityContext.getContext(), serverCallback) ?: return false
+        val gattServer = bluetoothManager.openGattServer(UnityContext.context, serverCallback) ?: return false
         server = gattServer
 
         serverCallback.serviceAddResult = CompletableDeferred()
-        val isRequested = gattServer.addService(GameProfile.getService())
+        val isRequested = gattServer.addService(GameProfile.service)
         val isAdded = (isRequested) && (serverCallback.serviceAddResult.await())
         if (!isAdded) close()
 

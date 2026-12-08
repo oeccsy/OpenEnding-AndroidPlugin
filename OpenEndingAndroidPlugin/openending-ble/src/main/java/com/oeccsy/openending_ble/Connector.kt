@@ -26,7 +26,7 @@ internal class Connector(private val onDataReceived: (deviceId: Int, packet: Byt
 
     suspend fun connect(deviceId: Int, device: BluetoothDevice): BluetoothGatt? {
         val callback = GattCallback()
-        val gatt = device.connectGatt(UnityContext.getContext(), false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler) ?: return null
+        val gatt = device.connectGatt(UnityContext.context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler) ?: return null
         gattCallbacks[gatt] = callback
         connectingIds[gatt] = deviceId
 
