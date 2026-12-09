@@ -2,8 +2,10 @@ package com.oeccsy.openending_ble
 
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
+import android.util.Log
 import com.oeccsy.openending_ble.central.Connector
 import com.oeccsy.openending_ble.central.Scanner
+import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.data.PeripheralInfo
 import com.oeccsy.openending_ble.packet.PacketMerger
 import com.oeccsy.openending_ble.packet.PacketSplitter
@@ -54,18 +56,28 @@ class Central(private val listener: BleEventListener) {
     }
 
     private fun onFound(deviceId: Int, device: BluetoothDevice) {
+        Log.i(LOG_TAG, "기기 발견 (deviceId: $deviceId, peripheral: ${device.address})")
         scope.launch { connect(deviceId, device) }
     }
-    private fun onScanFailed(errorCode: Int) = listener.onScanFailed(errorCode)
-    private fun onScanTimeout() = listener.onScanTimeout()
+    private fun onScanFailed(errorCode: Int) {
+        Log.w(LOG_TAG, "Scan 실패 (errorCode: $errorCode)")
+        listener.onScanFailed(errorCode)
+    }
+    private fun onScanTimeout() {
+        Log.i(LOG_TAG, "Scan 시간 초과")
+        listener.onScanTimeout()
+    }
 
     private suspend fun connect(deviceId: Int, device: BluetoothDevice) {
         if (!connector.isConnectable(deviceId)) return
+        Log.i(LOG_TAG, "연결 요청 (deviceId: $deviceId, peripheral: ${device.address})")
 
         val gatt = connector.connect(deviceId, device) ?: return
+        Log.i(LOG_TAG, "연결 성공 (deviceId: $deviceId)")
         listener.onDeviceConnected(deviceId)
 
         val mtu = connector.requestMtu(gatt) ?: DEFAULT_MTU
+        Log.i(LOG_TAG, "MTU 설정 완료 (deviceId: $deviceId, mtu: $mtu)")
 
         val isDiscovered = connector.discoverServices(gatt)
         if (!isDiscovered) return connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
@@ -77,6 +89,7 @@ class Central(private val listener: BleEventListener) {
         packetMergers[deviceId] = PacketMerger()
         sendLocks[deviceId] = Mutex()
         peripherals[deviceId] = PeripheralInfo(deviceId, gatt, mtu)
+        Log.i(LOG_TAG, "통신 준비 완료 (deviceId: $deviceId)")
         listener.onDeviceReady(deviceId)
     }
 
@@ -95,6 +108,7 @@ class Central(private val listener: BleEventListener) {
                     if (!connector.isConnected(peripheral.gatt)) return
 
                     failCount++
+                    Log.w(LOG_TAG, "전송 실패 (deviceId: $deviceId, failCount: $failCount)")
                     listener.onSendFailed(deviceId, failCount)
                     if (failCount > MAX_RETRY_COUNT) break
 
@@ -103,6 +117,7 @@ class Central(private val listener: BleEventListener) {
                 } while (!isWritten)
 
                 if (isWritten) {
+                    Log.i(LOG_TAG, "전송 복구 (deviceId: $deviceId)")
                     listener.onSendRecovered(deviceId)
                 } else {
                     connector.disconnect(peripheral.gatt, BluetoothGatt.GATT_FAILURE)
@@ -114,6 +129,7 @@ class Central(private val listener: BleEventListener) {
 
     private fun onDataReceived(deviceId: Int, packet: ByteArray) {
         val data = packetMergers[deviceId]?.merge(packet) ?: return
+        Log.i(LOG_TAG, "데이터 수신 (deviceId: $deviceId, size: ${data.size})")
         listener.onDataReceived(deviceId, data)
     }
 
@@ -121,6 +137,7 @@ class Central(private val listener: BleEventListener) {
         packetMergers.remove(deviceId)
         sendLocks.remove(deviceId)
         peripherals.remove(deviceId)
+        Log.i(LOG_TAG, "연결 끊김 (deviceId: $deviceId, status: $status)")
         listener.onDeviceDisconnected(deviceId, status)
     }
 

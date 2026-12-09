@@ -15,7 +15,9 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.oeccsy.openending_ble.common.GameProfile
+import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
 import kotlinx.coroutines.CompletableDeferred
 
@@ -61,12 +63,14 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
 
     fun close() {
         for (device in connectedDevices) {
+            Log.i(LOG_TAG, "연결 끊기 요청 (central: ${device.address})")
             server?.cancelConnection(device)
         }
 
         connectedDevices.clear()
         server?.close()
         server = null
+        Log.i(LOG_TAG, "GATT Server Close")
     }
 
     @Suppress("DEPRECATION")
@@ -90,14 +94,15 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
 
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             handler.post {
+                Log.i(LOG_TAG, "연결 상태 변경 (central: ${device.address}, status: $status, state: $newState)")
+
                 if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
                     connectedDevices.add(device)
                     onConnected(device)
-                    return@post
+                } else {
+                    indicateResult.complete(false)
+                    disconnect(device, status)
                 }
-
-                indicateResult.complete(false)
-                disconnect(device, status)
             }
         }
 

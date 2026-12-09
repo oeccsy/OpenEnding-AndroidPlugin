@@ -16,5 +16,6 @@ interface BleEventListener {
 
     companion object {
         const val HOST_DEVICE_ID: Int = 0
+        const val ADVERTISE_FAILED_ALREADY_CONNECTED: Int = 100
     }
 }

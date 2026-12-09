@@ -11,7 +11,9 @@ import android.bluetooth.BluetoothStatusCodes
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.oeccsy.openending_ble.common.GameProfile
+import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
 import kotlinx.coroutines.CompletableDeferred
 
@@ -133,26 +135,26 @@ internal class Connector(private val onDataReceived: (deviceId: Int, packet: Byt
         var writeResult = CompletableDeferred<Boolean>()
 
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            Log.i(LOG_TAG, "연결 상태 변경 (peripheral: ${gatt.device.address}, status: $status, state: $newState)")
+
             if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
                 connectResult.complete(true)
-                return
+            } else {
+                connectResult.complete(false)
+                mtuResult.complete(null)
+                discoverResult.complete(false)
+                descriptorWriteResult.complete(false)
+                writeResult.complete(false)
+                disconnect(gatt, status)
             }
-
-            connectResult.complete(false)
-            mtuResult.complete(null)
-            discoverResult.complete(false)
-            descriptorWriteResult.complete(false)
-            writeResult.complete(false)
-            disconnect(gatt, status)
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 mtuResult.complete(null)
-                return
+            } else {
+                mtuResult.complete(mtu)
             }
-
-            mtuResult.complete(mtu)
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {

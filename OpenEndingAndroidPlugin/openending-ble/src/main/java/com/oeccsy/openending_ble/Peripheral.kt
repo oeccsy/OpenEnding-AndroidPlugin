@@ -3,6 +3,8 @@ package com.oeccsy.openending_ble
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.le.AdvertiseCallback
+import android.util.Log
+import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.data.CentralInfo
 import com.oeccsy.openending_ble.packet.PacketMerger
 import com.oeccsy.openending_ble.packet.PacketSplitter
@@ -54,23 +56,34 @@ class Peripheral(private val listener: BleEventListener) {
     }
 
     private suspend fun advertise(deviceId: Int) {
-        if (central != null) return
+        if (central != null) return onAdvertiseFailed(BleEventListener.ADVERTISE_FAILED_ALREADY_CONNECTED)
 
         val isOpened = gattServer.open()
-        if (!isOpened) return listener.onAdvertiseFailed(AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR)
+        Log.i(LOG_TAG, "GATT Server Open 결과 (isOpened: $isOpened)")
+        if (!isOpened) return onAdvertiseFailed(AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR)
 
         advertiser.startAdvertise(deviceId, ADVERTISE_TIMEOUT_MILLIS)
     }
 
-    private fun onAdvertiseFailed(errorCode: Int) = listener.onAdvertiseFailed(errorCode)
-    private fun onAdvertiseTimeout() = listener.onAdvertiseTimeout()
+    private fun onAdvertiseFailed(errorCode: Int) {
+        Log.w(LOG_TAG, "Advertise 실패 (errorCode: $errorCode)")
+        listener.onAdvertiseFailed(errorCode)
+    }
+    private fun onAdvertiseTimeout() {
+        Log.i(LOG_TAG, "Advertise 시간 초과")
+        listener.onAdvertiseTimeout()
+    }
 
     private fun onConnected(device: BluetoothDevice) {
-        if (central != null) return gattServer.disconnect(device, BluetoothGatt.GATT_SUCCESS)
+        if (central != null) {
+            Log.i(LOG_TAG, "추가 연결 거절: 이미 호스트에 연결됨 (central: ${device.address})")
+            return gattServer.disconnect(device, BluetoothGatt.GATT_SUCCESS)
+        }
 
         advertiser.stopAdvertise()
         packetMerger.clear()
         central = CentralInfo(BleEventListener.HOST_DEVICE_ID, device, DEFAULT_MTU)
+        Log.i(LOG_TAG, "연결 성공 (central: ${device.address})")
         listener.onDeviceConnected(BleEventListener.HOST_DEVICE_ID)
     }
 
@@ -78,12 +91,14 @@ class Peripheral(private val listener: BleEventListener) {
         val connected = central ?: return
         if (device != connected.device) return
 
+        Log.i(LOG_TAG, "MTU 설정 완료 (central: ${device.address}, mtu: $mtu)")
         central = connected.copy(mtu = mtu)
     }
 
     private fun onReady(device: BluetoothDevice) {
         if (device != central?.device) return
 
+        Log.i(LOG_TAG, "통신 준비 완료 (central: ${device.address})")
         listener.onDeviceReady(BleEventListener.HOST_DEVICE_ID)
     }
 
@@ -102,6 +117,7 @@ class Peripheral(private val listener: BleEventListener) {
                     if (connected.device != central?.device) return
 
                     failCount++
+                    Log.w(LOG_TAG, "전송 실패 (central: ${connected.device.address}, failCount: $failCount)")
                     listener.onSendFailed(BleEventListener.HOST_DEVICE_ID, failCount)
                     if (failCount > MAX_RETRY_COUNT) break
 
@@ -110,6 +126,7 @@ class Peripheral(private val listener: BleEventListener) {
                 } while (!isIndicated)
 
                 if (isIndicated) {
+                    Log.i(LOG_TAG, "전송 복구 (central: ${connected.device.address})")
                     listener.onSendRecovered(BleEventListener.HOST_DEVICE_ID)
                 } else {
                     gattServer.disconnect(connected.device, BluetoothGatt.GATT_FAILURE)
@@ -123,6 +140,7 @@ class Peripheral(private val listener: BleEventListener) {
         if (device != central?.device) return
 
         val data = packetMerger.merge(packet) ?: return
+        Log.i(LOG_TAG, "데이터 수신 (central: ${device.address}, size: ${data.size})")
         listener.onDataReceived(BleEventListener.HOST_DEVICE_ID, data)
     }
 
@@ -131,6 +149,7 @@ class Peripheral(private val listener: BleEventListener) {
 
         central = null
         packetMerger.clear()
+        Log.i(LOG_TAG, "연결 끊김 (central: ${device.address}, status: $status)")
         listener.onDeviceDisconnected(BleEventListener.HOST_DEVICE_ID, status)
     }
 

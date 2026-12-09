@@ -5,6 +5,8 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
+import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
 
 object BlePermission {
@@ -43,6 +45,7 @@ object BlePermission {
 
     @JvmStatic fun requestPermission() {
         UnityContext.activity.requestPermissions(getRequiredPermissions(), REQUEST_PERMISSION_CODE)
+        Log.i(LOG_TAG, "권한 요청 (permissions: ${getRequiredPermissions().joinToString()})")
     }
 
     private fun getRequiredPermissions(): Array<String> {

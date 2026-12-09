@@ -12,7 +12,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.util.Log
 import com.oeccsy.openending_ble.common.GameProfile
+import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
 
 @SuppressLint("MissingPermission")
@@ -29,6 +31,7 @@ internal class Scanner(private val onFound: (deviceId: Int, device: BluetoothDev
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             if (!isScanning) return
             val deviceId = readDeviceId(result) ?: return
+
             onFound(deviceId, result.device)
         }
 
@@ -52,7 +55,9 @@ internal class Scanner(private val onFound: (deviceId: Int, device: BluetoothDev
 
         isScanning = true
         handler.postDelayed(timeoutTask, timeoutMillis)
+
         bleScanner.startScan(listOf(filter), settings, scanCallback)
+        Log.i(LOG_TAG, "Scan 시작 요청 (timeoutMillis: $timeoutMillis)")
     }
 
     fun stopScan() {
@@ -60,7 +65,12 @@ internal class Scanner(private val onFound: (deviceId: Int, device: BluetoothDev
 
         isScanning = false
         handler.removeCallbacks(timeoutTask)
-        if (bluetoothAdapter.isEnabled) bluetoothAdapter.bluetoothLeScanner?.stopScan(scanCallback)
+
+        if (!bluetoothAdapter.isEnabled) return
+        val bleScanner = bluetoothAdapter.bluetoothLeScanner ?: return
+
+        bleScanner.stopScan(scanCallback)
+        Log.i(LOG_TAG, "Scan 중지 요청")
     }
 
     private fun readDeviceId(result: ScanResult): Int? {

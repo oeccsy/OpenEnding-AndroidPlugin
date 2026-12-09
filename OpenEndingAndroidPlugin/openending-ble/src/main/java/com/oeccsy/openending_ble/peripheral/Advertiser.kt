@@ -10,7 +10,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.util.Log
 import com.oeccsy.openending_ble.common.GameProfile
+import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
 
 @SuppressLint("MissingPermission")
@@ -24,6 +26,10 @@ internal class Advertiser(private val onFailed: (errorCode: Int) -> Unit, privat
         onTimeout()
     }
     private val advertiseCallback = object : AdvertiseCallback() {
+        override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
+            Log.i(LOG_TAG, "Advertise 시작됨")
+        }
+
         override fun onStartFailure(errorCode: Int) {
             stopAdvertise()
             onFailed(errorCode)
@@ -53,7 +59,9 @@ internal class Advertiser(private val onFailed: (errorCode: Int) -> Unit, privat
 
         isAdvertising = true
         handler.postDelayed(timeoutTask, timeoutMillis)
+
         bleAdvertiser.startAdvertising(settings, data, scanResponse, advertiseCallback)
+        Log.i(LOG_TAG, "Advertise 시작 요청 (deviceId: $deviceId, timeoutMillis: $timeoutMillis)")
     }
 
     fun stopAdvertise() {
@@ -61,6 +69,11 @@ internal class Advertiser(private val onFailed: (errorCode: Int) -> Unit, privat
 
         isAdvertising = false
         handler.removeCallbacks(timeoutTask)
-        if (bluetoothAdapter.isEnabled) bluetoothAdapter.bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback)
+
+        if (!bluetoothAdapter.isEnabled) return
+        val bleAdvertiser = bluetoothAdapter.bluetoothLeAdvertiser ?: return
+
+        bleAdvertiser.stopAdvertising(advertiseCallback)
+        Log.i(LOG_TAG, "Advertise 중지 요청")
     }
 }
