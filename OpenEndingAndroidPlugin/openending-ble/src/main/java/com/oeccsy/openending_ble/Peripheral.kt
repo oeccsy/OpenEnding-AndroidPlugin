@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.le.AdvertiseCallback
 import android.util.Log
 import com.oeccsy.openending_ble.common.LOG_TAG
+import com.oeccsy.openending_ble.common.Signal
 import com.oeccsy.openending_ble.data.CentralInfo
 import com.oeccsy.openending_ble.packet.PacketMerger
 import com.oeccsy.openending_ble.packet.PacketSplitter
@@ -49,6 +50,15 @@ class Peripheral(private val listener: BleEventListener) {
         scope.coroutineContext.cancelChildren()
         scope.launch {
             advertiser.stopAdvertise()
+
+            val connected = central
+            if (connected != null) {
+                Log.i(LOG_TAG, "연결 끊기 요청 (central: ${connected.device.address})")
+                sendLock.withLock {
+                    gattServer.indicateSignal(connected.device, byteArrayOf(Signal.LEAVE.code))
+                }
+            }
+
             gattServer.close()
             packetMerger.clear()
             central = null

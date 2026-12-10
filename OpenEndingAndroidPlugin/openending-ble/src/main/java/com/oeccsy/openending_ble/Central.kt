@@ -6,6 +6,7 @@ import android.util.Log
 import com.oeccsy.openending_ble.central.Connector
 import com.oeccsy.openending_ble.central.Scanner
 import com.oeccsy.openending_ble.common.LOG_TAG
+import com.oeccsy.openending_ble.common.Signal
 import com.oeccsy.openending_ble.data.PeripheralInfo
 import com.oeccsy.openending_ble.packet.PacketMerger
 import com.oeccsy.openending_ble.packet.PacketSplitter
@@ -134,6 +135,15 @@ class Central(private val listener: BleEventListener) {
     }
 
     private fun onSignalReceived(deviceId: Int, value: ByteArray) {
+        val peripheral = peripherals[deviceId] ?: return
+
+        when (Signal.from(value)) {
+            Signal.LEAVE -> {
+                Log.i(LOG_TAG, "연결 끊기 요청 수신 (deviceId: $deviceId)")
+                connector.disconnect(peripheral.gatt, BluetoothGatt.GATT_SUCCESS)
+            }
+            Signal.HEARTBEAT, null -> return
+        }
     }
 
     private fun onDisconnected(deviceId: Int, status: Int) {

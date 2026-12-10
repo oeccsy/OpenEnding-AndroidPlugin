@@ -20,6 +20,8 @@ import com.oeccsy.openending_ble.common.GameProfile
 import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 @SuppressLint("MissingPermission")
@@ -74,11 +76,18 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
         onDisconnected(device, status)
     }
 
-    fun close() {
+    suspend fun close() {
         for (device in connectedDevices) {
-            Log.i(LOG_TAG, "연결 끊기 요청 (central: ${device.address})")
             server?.cancelConnection(device)
         }
+
+        withTimeoutOrNull(DISCONNECT_TIMEOUT_MILLIS) {
+            while (connectedDevices.isNotEmpty()) {
+                delay(DISCONNECT_CHECK_MILLIS)
+            }
+        }
+
+        if (connectedDevices.isNotEmpty()) Log.w(LOG_TAG, "연결 종료 대기 시간 초과")
 
         connectedDevices.clear()
         subscriptions.clear()
@@ -160,5 +169,10 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
         override fun onNotificationSent(device: BluetoothDevice, status: Int) {
             handler.post { indicateResult.complete(status == BluetoothGatt.GATT_SUCCESS) }
         }
+    }
+
+    companion object {
+        private const val DISCONNECT_TIMEOUT_MILLIS = 5 * 1000L
+        private const val DISCONNECT_CHECK_MILLIS = 200L
     }
 }
