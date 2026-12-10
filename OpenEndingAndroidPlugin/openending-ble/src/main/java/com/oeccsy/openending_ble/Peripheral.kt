@@ -22,7 +22,7 @@ import kotlinx.coroutines.sync.withLock
 class Peripheral(private val listener: BleEventListener) {
     private var central: CentralInfo? = null
     private val advertiser = Advertiser(::onAdvertiseFailed, ::onAdvertiseTimeout)
-    private val gattServer = GattServer(::onConnected, ::onMtuChanged, ::onReady, ::onDataReceived, ::onDisconnected)
+    private val gattServer = GattServer(::onConnected, ::onMtuChanged, ::onReady, ::onDataReceived, ::onSignalReceived, ::onDisconnected)
 
     private val packetSplitter = PacketSplitter()
     private val packetMerger = PacketMerger()
@@ -109,7 +109,7 @@ class Peripheral(private val listener: BleEventListener) {
 
         sendLock.withLock {
             for (packet in packets) {
-                var isIndicated = gattServer.indicate(connected.device, packet)
+                var isIndicated = gattServer.indicateData(connected.device, packet)
                 if (isIndicated) continue
 
                 var failCount = 0
@@ -122,7 +122,7 @@ class Peripheral(private val listener: BleEventListener) {
                     if (failCount > MAX_RETRY_COUNT) break
 
                     delay(RETRY_DELAY_MILLIS)
-                    isIndicated = gattServer.indicate(connected.device, packet)
+                    isIndicated = gattServer.indicateData(connected.device, packet)
                 } while (!isIndicated)
 
                 if (isIndicated) {
@@ -142,6 +142,9 @@ class Peripheral(private val listener: BleEventListener) {
         val data = packetMerger.merge(packet) ?: return
         Log.i(LOG_TAG, "데이터 수신 (central: ${device.address}, size: ${data.size})")
         listener.onDataReceived(BleEventListener.HOST_DEVICE_ID, data)
+    }
+
+    private fun onSignalReceived(device: BluetoothDevice, value: ByteArray) {
     }
 
     private fun onDisconnected(device: BluetoothDevice, status: Int) {

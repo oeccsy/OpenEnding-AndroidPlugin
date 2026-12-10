@@ -18,7 +18,7 @@ import com.oeccsy.openending_ble.common.UnityContext
 import kotlinx.coroutines.CompletableDeferred
 
 @SuppressLint("MissingPermission")
-internal class Connector(private val onDataReceived: (deviceId: Int, packet: ByteArray) -> Unit, private val onDisconnected: (deviceId: Int, status: Int) -> Unit) {
+internal class Connector(private val onDataReceived: (deviceId: Int, packet: ByteArray) -> Unit, private val onSignalReceived: (deviceId: Int, value: ByteArray) -> Unit, private val onDisconnected: (deviceId: Int, status: Int) -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
 
     private val gattCallbacks = mutableMapOf<BluetoothGatt, GattCallback>()
@@ -58,26 +58,47 @@ internal class Connector(private val onDataReceived: (deviceId: Int, packet: Byt
         val isDiscovered = callback.discoverResult.await()
         if (!isDiscovered) return false
 
-        return gatt.getService(GameProfile.GAME_SERVICE)?.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) != null
+        val service = gatt.getService(GameProfile.GAME_SERVICE) ?: return false
+        if (service.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) == null) return false
+        if (service.getCharacteristic(GameProfile.CHARACTERISTIC_SIGNAL) == null) return false
+
+        return true
     }
 
-    suspend fun enableIndication(gatt: BluetoothGatt): Boolean {
+    suspend fun enableIndications(gatt: BluetoothGatt): Boolean {
         val callback = gattCallbacks[gatt] ?: return false
-        val characteristic = gatt.getService(GameProfile.GAME_SERVICE)?.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) ?: return false
-        val descriptor = characteristic.getDescriptor(GameProfile.CLIENT_CHARACTERISTIC_CONFIG) ?: return false
+        val service = gatt.getService(GameProfile.GAME_SERVICE) ?: return false
 
-        if (!gatt.setCharacteristicNotification(characteristic, true)) return false
-        if (!writeDescriptor(gatt, descriptor, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)) return false
+        for (characteristicUuid in GameProfile.INDICATION_CHARACTERISTICS) {
+            val characteristic = service.getCharacteristic(characteristicUuid) ?: return false
+            val descriptor = characteristic.getDescriptor(GameProfile.CLIENT_CHARACTERISTIC_CONFIG) ?: return false
 
-        return callback.descriptorWriteResult.await()
+            if (!gatt.setCharacteristicNotification(characteristic, true)) return false
+
+            callback.descriptorWriteResult = CompletableDeferred()
+            if (!writeDescriptor(gatt, descriptor, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)) return false
+            if (!callback.descriptorWriteResult.await()) return false
+        }
+
+        return true
     }
 
-    suspend fun write(gatt: BluetoothGatt, packet: ByteArray): Boolean {
+    suspend fun writeData(gatt: BluetoothGatt, packet: ByteArray): Boolean {
         val callback = gattCallbacks[gatt] ?: return false
         val characteristic = gatt.getService(GameProfile.GAME_SERVICE)?.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) ?: return false
 
         callback.writeResult = CompletableDeferred()
         if (!writeCharacteristic(gatt, characteristic, packet)) return false
+
+        return callback.writeResult.await()
+    }
+
+    suspend fun writeSignal(gatt: BluetoothGatt, value: ByteArray): Boolean {
+        val callback = gattCallbacks[gatt] ?: return false
+        val characteristic = gatt.getService(GameProfile.GAME_SERVICE)?.getCharacteristic(GameProfile.CHARACTERISTIC_SIGNAL) ?: return false
+
+        callback.writeResult = CompletableDeferred()
+        if (!writeCharacteristic(gatt, characteristic, value)) return false
 
         return callback.writeResult.await()
     }
@@ -131,7 +152,7 @@ internal class Connector(private val onDataReceived: (deviceId: Int, packet: Byt
         val connectResult = CompletableDeferred<Boolean>()
         val mtuResult = CompletableDeferred<Int?>()
         val discoverResult = CompletableDeferred<Boolean>()
-        val descriptorWriteResult = CompletableDeferred<Boolean>()
+        var descriptorWriteResult = CompletableDeferred<Boolean>()
         var writeResult = CompletableDeferred<Boolean>()
 
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
@@ -174,12 +195,20 @@ internal class Connector(private val onDataReceived: (deviceId: Int, packet: Byt
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
 
             val deviceId = connectedIds[gatt] ?: return
-            onDataReceived(deviceId, characteristic.value)
+
+            when (characteristic.uuid) {
+                GameProfile.CHARACTERISTIC_GAME_DATA -> onDataReceived(deviceId, characteristic.value)
+                GameProfile.CHARACTERISTIC_SIGNAL -> onSignalReceived(deviceId, characteristic.value)
+            }
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
             val deviceId = connectedIds[gatt] ?: return
-            onDataReceived(deviceId, value)
+
+            when (characteristic.uuid) {
+                GameProfile.CHARACTERISTIC_GAME_DATA -> onDataReceived(deviceId, value)
+                GameProfile.CHARACTERISTIC_SIGNAL -> onSignalReceived(deviceId, value)
+            }
         }
     }
 

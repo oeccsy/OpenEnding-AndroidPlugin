@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
 class Central(private val listener: BleEventListener) {
     private val peripherals = mutableMapOf<Int, PeripheralInfo>()
     private val scanner = Scanner(::onFound, ::onScanFailed, ::onScanTimeout)
-    private val connector = Connector(::onDataReceived, ::onDisconnected)
+    private val connector = Connector(::onDataReceived, ::onSignalReceived, ::onDisconnected)
 
     private val packetSplitter = PacketSplitter()
     private val packetMergers = mutableMapOf<Int, PacketMerger>()
@@ -82,7 +82,7 @@ class Central(private val listener: BleEventListener) {
         val isDiscovered = connector.discoverServices(gatt)
         if (!isDiscovered) return connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
 
-        val isIndicationEnabled = connector.enableIndication(gatt)
+        val isIndicationEnabled = connector.enableIndications(gatt)
         if (!isIndicationEnabled) return connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
 
         if (!connector.isConnected(gatt)) return
@@ -100,7 +100,7 @@ class Central(private val listener: BleEventListener) {
 
         sendLocks[deviceId]?.withLock {
             for (packet in packets) {
-                var isWritten = connector.write(peripheral.gatt, packet)
+                var isWritten = connector.writeData(peripheral.gatt, packet)
                 if (isWritten) continue
 
                 var failCount = 0
@@ -113,7 +113,7 @@ class Central(private val listener: BleEventListener) {
                     if (failCount > MAX_RETRY_COUNT) break
 
                     delay(RETRY_DELAY_MILLIS)
-                    isWritten = connector.write(peripheral.gatt, packet)
+                    isWritten = connector.writeData(peripheral.gatt, packet)
                 } while (!isWritten)
 
                 if (isWritten) {
@@ -131,6 +131,9 @@ class Central(private val listener: BleEventListener) {
         val data = packetMergers[deviceId]?.merge(packet) ?: return
         Log.i(LOG_TAG, "데이터 수신 (deviceId: $deviceId, size: ${data.size})")
         listener.onDataReceived(deviceId, data)
+    }
+
+    private fun onSignalReceived(deviceId: Int, value: ByteArray) {
     }
 
     private fun onDisconnected(deviceId: Int, status: Int) {

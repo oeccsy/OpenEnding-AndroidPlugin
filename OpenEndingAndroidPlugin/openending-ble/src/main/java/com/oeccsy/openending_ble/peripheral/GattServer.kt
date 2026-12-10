@@ -20,15 +20,17 @@ import com.oeccsy.openending_ble.common.GameProfile
 import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
 import kotlinx.coroutines.CompletableDeferred
+import java.util.UUID
 
 @SuppressLint("MissingPermission")
-internal class GattServer(private val onConnected: (device: BluetoothDevice) -> Unit, private val onMtuChanged: (device: BluetoothDevice, mtu: Int) -> Unit, private val onIndicationEnabled: (device: BluetoothDevice) -> Unit, private val onDataReceived: (device: BluetoothDevice, packet: ByteArray) -> Unit, private val onDisconnected: (device: BluetoothDevice, status: Int) -> Unit) {
+internal class GattServer(private val onConnected: (device: BluetoothDevice) -> Unit, private val onMtuChanged: (device: BluetoothDevice, mtu: Int) -> Unit, private val onAllIndicationsEnabled: (device: BluetoothDevice) -> Unit, private val onDataReceived: (device: BluetoothDevice, packet: ByteArray) -> Unit, private val onSignalReceived: (device: BluetoothDevice, value: ByteArray) -> Unit, private val onDisconnected: (device: BluetoothDevice, status: Int) -> Unit) {
     private val bluetoothManager = UnityContext.context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     private val handler = Handler(Looper.getMainLooper())
 
     private val serverCallback = GattServerCallback()
     private var server: BluetoothGattServer? = null
     private val connectedDevices = mutableSetOf<BluetoothDevice>()
+    private val subscriptions = mutableMapOf<BluetoothDevice, MutableSet<UUID>>()
 
     suspend fun open(): Boolean {
         if (server != null) return serverCallback.serviceAddResult.await()
@@ -44,7 +46,7 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
         return isAdded
     }
 
-    suspend fun indicate(device: BluetoothDevice, packet: ByteArray): Boolean {
+    suspend fun indicateData(device: BluetoothDevice, packet: ByteArray): Boolean {
         val gattServer = server ?: return false
         val characteristic = gattServer.getService(GameProfile.GAME_SERVICE)?.getCharacteristic(GameProfile.CHARACTERISTIC_GAME_DATA) ?: return false
 
@@ -54,9 +56,20 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
         return serverCallback.indicateResult.await()
     }
 
+    suspend fun indicateSignal(device: BluetoothDevice, value: ByteArray): Boolean {
+        val gattServer = server ?: return false
+        val characteristic = gattServer.getService(GameProfile.GAME_SERVICE)?.getCharacteristic(GameProfile.CHARACTERISTIC_SIGNAL) ?: return false
+
+        serverCallback.indicateResult = CompletableDeferred()
+        if (!notifyCharacteristicChanged(gattServer, device, characteristic, value)) return false
+
+        return serverCallback.indicateResult.await()
+    }
+
     fun disconnect(device: BluetoothDevice, status: Int) {
         if (!connectedDevices.remove(device)) return
 
+        subscriptions.remove(device)
         server?.cancelConnection(device)
         onDisconnected(device, status)
     }
@@ -68,6 +81,7 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
         }
 
         connectedDevices.clear()
+        subscriptions.clear()
         server?.close()
         server = null
         Log.i(LOG_TAG, "GATT Server Close")
@@ -116,7 +130,12 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
             if (descriptor.uuid != GameProfile.CLIENT_CHARACTERISTIC_CONFIG) return
             if (!value.contentEquals(BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)) return
 
-            handler.post { onIndicationEnabled(device) }
+            handler.post {
+                val subscribed = subscriptions.getOrPut(device) { mutableSetOf() }
+                subscribed.add(descriptor.characteristic.uuid)
+
+                if (subscribed.containsAll(GameProfile.INDICATION_CHARACTERISTICS)) onAllIndicationsEnabled(device)
+            }
         }
 
         override fun onDescriptorReadRequest(device: BluetoothDevice, requestId: Int, offset: Int, descriptor: BluetoothGattDescriptor) {
@@ -129,7 +148,13 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
 
         override fun onCharacteristicWriteRequest(device: BluetoothDevice, requestId: Int, characteristic: BluetoothGattCharacteristic, preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray) {
             if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null)
-            handler.post { onDataReceived(device, value) }
+
+            handler.post {
+                when (characteristic.uuid) {
+                    GameProfile.CHARACTERISTIC_GAME_DATA -> onDataReceived(device, value)
+                    GameProfile.CHARACTERISTIC_SIGNAL -> onSignalReceived(device, value)
+                }
+            }
         }
 
         override fun onNotificationSent(device: BluetoothDevice, status: Int) {
