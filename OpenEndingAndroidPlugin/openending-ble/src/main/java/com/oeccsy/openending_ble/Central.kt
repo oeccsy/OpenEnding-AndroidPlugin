@@ -92,6 +92,8 @@ class Central(private val listener: BleEventListener) {
         peripherals[deviceId] = PeripheralInfo(deviceId, gatt, mtu)
         Log.i(LOG_TAG, "통신 준비 완료 (deviceId: $deviceId)")
         listener.onDeviceReady(deviceId)
+
+        scope.launch { checkAlive(deviceId, gatt) }
     }
 
     private suspend fun sendReliably(deviceId: Int, data: ByteArray) {
@@ -128,6 +130,35 @@ class Central(private val listener: BleEventListener) {
         }
     }
 
+    private suspend fun checkAlive(deviceId: Int, gatt: BluetoothGatt) {
+        while (connector.isConnected(gatt)) {
+            delay(HEARTBEAT_INTERVAL_MILLIS)
+            val sendLock = sendLocks[deviceId] ?: return
+
+            var isWritten = sendLock.withLock { connector.writeSignal(gatt, byteArrayOf(Signal.HEARTBEAT.code)) }
+            if (isWritten) continue
+
+            var failCount = 0
+            do {
+                if (!connector.isConnected(gatt)) return
+
+                failCount++
+                Log.w(LOG_TAG, "생존 확인 실패 (deviceId: $deviceId, failCount: $failCount)")
+                if (failCount > MAX_RETRY_COUNT) break
+
+                delay(RETRY_DELAY_MILLIS)
+                isWritten = sendLock.withLock { connector.writeSignal(gatt, byteArrayOf(Signal.HEARTBEAT.code)) }
+            } while (!isWritten)
+
+            if (isWritten) {
+                Log.i(LOG_TAG, "생존 확인 복구 (deviceId: $deviceId)")
+            } else {
+                connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
+                return
+            }
+        }
+    }
+
     private fun onDataReceived(deviceId: Int, packet: ByteArray) {
         val data = packetMergers[deviceId]?.merge(packet) ?: return
         Log.i(LOG_TAG, "데이터 수신 (deviceId: $deviceId, size: ${data.size})")
@@ -159,5 +190,6 @@ class Central(private val listener: BleEventListener) {
         private const val DEFAULT_MTU = 23
         private const val MAX_RETRY_COUNT = 3
         private const val RETRY_DELAY_MILLIS = 500L
+        private const val HEARTBEAT_INTERVAL_MILLIS = 3000L
     }
 }

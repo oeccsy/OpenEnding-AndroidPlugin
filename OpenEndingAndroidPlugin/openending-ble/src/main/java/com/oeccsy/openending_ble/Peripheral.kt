@@ -155,6 +155,12 @@ class Peripheral(private val listener: BleEventListener) {
     }
 
     private fun onSignalReceived(device: BluetoothDevice, value: ByteArray) {
+        if (device != central?.device) return
+
+        when (Signal.from(value)) {
+            Signal.HEARTBEAT -> Log.i(LOG_TAG, "생존 확인 수신 (central: ${device.address})")
+            Signal.LEAVE, null -> return
+        }
     }
 
     private fun onDisconnected(device: BluetoothDevice, status: Int) {
