@@ -162,8 +162,9 @@ class Peripheral(private val listener: BleEventListener) {
         if (device != central?.device) return
 
         when (Signal.from(value)) {
-            Signal.HEARTBEAT -> Log.i(LOG_TAG, "생존 확인 수신 (central: ${device.address})")
-            Signal.LEAVE, null -> return
+            Signal.HEARTBEAT -> return
+            Signal.LEAVE -> return
+            null -> return
         }
     }
 
