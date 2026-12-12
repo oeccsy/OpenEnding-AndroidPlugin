@@ -138,16 +138,21 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
         }
 
         override fun onDescriptorWriteRequest(device: BluetoothDevice, requestId: Int, descriptor: BluetoothGattDescriptor, preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray) {
-            if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null)
-
-            if (descriptor.uuid != GameProfile.CLIENT_CHARACTERISTIC_CONFIG) return
-            if (!value.contentEquals(BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)) return
-
             handler.post {
-                val subscribed = subscriptions.getOrPut(device) { mutableSetOf() }
-                subscribed.add(descriptor.characteristic.uuid)
+                if (device in connectedDevices) {
+                    if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null)
 
-                if (isAllIndicationsEnabled(device)) onAllIndicationsEnabled(device)
+                    if (descriptor.uuid != GameProfile.CLIENT_CHARACTERISTIC_CONFIG) return@post
+                    if (!value.contentEquals(BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)) return@post
+
+                    val subscribed = subscriptions.getOrPut(device) { mutableSetOf() }
+                    subscribed.add(descriptor.characteristic.uuid)
+
+                    if (isAllIndicationsEnabled(device)) onAllIndicationsEnabled(device)
+                } else {
+                    Log.w(LOG_TAG, "연결 거절된 기기의 구독 거절 (central: ${device.address})")
+                    if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null)
+                }
             }
         }
 
