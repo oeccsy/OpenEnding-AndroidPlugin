@@ -173,7 +173,8 @@ class Central(private val listener: BleEventListener) {
                 Log.i(LOG_TAG, "연결 끊기 요청 수신 (deviceId: $deviceId)")
                 connector.disconnect(peripheral.gatt, BluetoothGatt.GATT_SUCCESS)
             }
-            Signal.HEARTBEAT, null -> return
+            Signal.HEARTBEAT -> return
+            null -> return
         }
     }
 
