@@ -7,6 +7,7 @@ interface BleEventListener {
 
     fun onScanFailed(errorCode: Int)
     fun onScanTimeout()
+    fun onAdvertiseStarted()
     fun onAdvertiseFailed(errorCode: Int)
     fun onAdvertiseTimeout()
 

@@ -22,7 +22,7 @@ import kotlinx.coroutines.sync.withLock
 
 class Peripheral(private val listener: BleEventListener) {
     private var central: CentralInfo? = null
-    private val advertiser = Advertiser(::onAdvertiseFailed, ::onAdvertiseTimeout)
+    private val advertiser = Advertiser(::onAdvertiseStarted, ::onAdvertiseFailed, ::onAdvertiseTimeout)
     private val gattServer = GattServer(::onConnected, ::onMtuChanged, ::onReady, ::onDataReceived, ::onSignalReceived, ::onDisconnected)
 
     private val packetSplitter = PacketSplitter()
@@ -75,6 +75,10 @@ class Peripheral(private val listener: BleEventListener) {
         advertiser.startAdvertise(deviceId, ADVERTISE_TIMEOUT_MILLIS)
     }
 
+    private fun onAdvertiseStarted() {
+        Log.i(LOG_TAG, "Advertise 시작됨")
+        listener.onAdvertiseStarted()
+    }
     private fun onAdvertiseFailed(errorCode: Int) {
         Log.w(LOG_TAG, "Advertise 실패 (errorCode: $errorCode)")
         listener.onAdvertiseFailed(errorCode)

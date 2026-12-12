@@ -16,7 +16,7 @@ import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
 
 @SuppressLint("MissingPermission")
-internal class Advertiser(private val onFailed: (errorCode: Int) -> Unit, private val onTimeout: () -> Unit) {
+internal class Advertiser(private val onStarted: () -> Unit, private val onFailed: (errorCode: Int) -> Unit, private val onTimeout: () -> Unit) {
     private val bluetoothAdapter: BluetoothAdapter = (UnityContext.context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     private val handler = Handler(Looper.getMainLooper())
 
@@ -27,7 +27,7 @@ internal class Advertiser(private val onFailed: (errorCode: Int) -> Unit, privat
     }
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
-            Log.i(LOG_TAG, "Advertise 시작됨")
+            onStarted()
         }
 
         override fun onStartFailure(errorCode: Int) {
