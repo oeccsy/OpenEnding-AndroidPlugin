@@ -96,6 +96,10 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
         Log.i(LOG_TAG, "GATT Server Close")
     }
 
+    private fun isAllIndicationsEnabled(device: BluetoothDevice): Boolean {
+        return subscriptions[device].orEmpty().containsAll(GameProfile.INDICATION_CHARACTERISTICS)
+    }
+
     @Suppress("DEPRECATION")
     private fun notifyCharacteristicChanged(gattServer: BluetoothGattServer, device: BluetoothDevice, characteristic: BluetoothGattCharacteristic, value: ByteArray): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -143,7 +147,7 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
                 val subscribed = subscriptions.getOrPut(device) { mutableSetOf() }
                 subscribed.add(descriptor.characteristic.uuid)
 
-                if (subscribed.containsAll(GameProfile.INDICATION_CHARACTERISTICS)) onAllIndicationsEnabled(device)
+                if (isAllIndicationsEnabled(device)) onAllIndicationsEnabled(device)
             }
         }
 
@@ -156,12 +160,17 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
         }
 
         override fun onCharacteristicWriteRequest(device: BluetoothDevice, requestId: Int, characteristic: BluetoothGattCharacteristic, preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray) {
-            if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null)
-
             handler.post {
-                when (characteristic.uuid) {
-                    GameProfile.CHARACTERISTIC_GAME_DATA -> onDataReceived(device, value)
-                    GameProfile.CHARACTERISTIC_SIGNAL -> onSignalReceived(device, value)
+                if (isAllIndicationsEnabled(device)) {
+                    if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null)
+
+                    when (characteristic.uuid) {
+                        GameProfile.CHARACTERISTIC_GAME_DATA -> onDataReceived(device, value)
+                        GameProfile.CHARACTERISTIC_SIGNAL -> onSignalReceived(device, value)
+                    }
+                } else {
+                    Log.w(LOG_TAG, "Indication Disabled 기기의 쓰기 거절 (central: ${device.address})")
+                    if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null)
                 }
             }
         }
