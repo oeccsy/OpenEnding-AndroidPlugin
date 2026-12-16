@@ -3,5 +3,9 @@
   "displayName": "OpenEnding BLE",
   "version": "0.1.0",
   "unity": "6000.3",
-  "description": "Android BLE 플러그인(AAR)과 C# 래퍼."
+  "description": "Android BLE 플러그인(AAR)과 C# 래퍼, 테스트 도구 BleLab.",
+  "dependencies": {
+    "com.unity.inputsystem": "1.20.1",
+    "com.unity.ugui": "2.0.0"
+  }
 }
