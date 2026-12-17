@@ -18,7 +18,7 @@ import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
 
 @SuppressLint("MissingPermission")
-internal class Scanner(private val onFound: (deviceId: Int, device: BluetoothDevice) -> Unit, private val onFailed: (errorCode: Int) -> Unit, private val onTimeout: () -> Unit) {
+internal class Scanner(private val onFound: (device: BluetoothDevice) -> Unit, private val onFailed: (errorCode: Int) -> Unit, private val onTimeout: () -> Unit) {
     private val bluetoothAdapter: BluetoothAdapter = (UnityContext.context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     private val handler = Handler(Looper.getMainLooper())
 
@@ -30,9 +30,8 @@ internal class Scanner(private val onFound: (deviceId: Int, device: BluetoothDev
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             if (!isScanning) return
-            val deviceId = readDeviceId(result) ?: return
 
-            onFound(deviceId, result.device)
+            onFound(result.device)
         }
 
         override fun onScanFailed(errorCode: Int) {
@@ -71,12 +70,5 @@ internal class Scanner(private val onFound: (deviceId: Int, device: BluetoothDev
 
         bleScanner.stopScan(scanCallback)
         Log.i(LOG_TAG, "Scan 중지 요청")
-    }
-
-    private fun readDeviceId(result: ScanResult): Int? {
-        val serviceData = result.scanRecord?.getServiceData(ParcelUuid(GameProfile.GAME_SERVICE))
-        if (serviceData == null || serviceData.isEmpty()) return null
-
-        return serviceData[0].toInt() and 0xFF
     }
 }

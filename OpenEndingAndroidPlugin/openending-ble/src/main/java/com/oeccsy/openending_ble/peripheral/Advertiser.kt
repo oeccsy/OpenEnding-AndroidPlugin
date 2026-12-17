@@ -36,7 +36,7 @@ internal class Advertiser(private val onStarted: () -> Unit, private val onFaile
         }
     }
 
-    fun startAdvertise(deviceId: Int, timeoutMillis: Long) {
+    fun startAdvertise(timeoutMillis: Long) {
         if (isAdvertising) return
 
         val bleAdvertiser = bluetoothAdapter.bluetoothLeAdvertiser ?: return onFailed(AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR)
@@ -52,16 +52,12 @@ internal class Advertiser(private val onStarted: () -> Unit, private val onFaile
             .setIncludeTxPowerLevel(false)
             .addServiceUuid(ParcelUuid(GameProfile.GAME_SERVICE))
             .build()
-        val scanResponse = AdvertiseData.Builder()
-            .setIncludeDeviceName(false)
-            .addServiceData(ParcelUuid(GameProfile.GAME_SERVICE), byteArrayOf(deviceId.toByte()))
-            .build()
 
         isAdvertising = true
         handler.postDelayed(timeoutTask, timeoutMillis)
 
-        bleAdvertiser.startAdvertising(settings, data, scanResponse, advertiseCallback)
-        Log.i(LOG_TAG, "Advertise 시작 요청 (deviceId: $deviceId, timeoutMillis: $timeoutMillis)")
+        bleAdvertiser.startAdvertising(settings, data, advertiseCallback)
+        Log.i(LOG_TAG, "Advertise 시작 요청 (timeoutMillis: $timeoutMillis)")
     }
 
     fun stopAdvertise() {
