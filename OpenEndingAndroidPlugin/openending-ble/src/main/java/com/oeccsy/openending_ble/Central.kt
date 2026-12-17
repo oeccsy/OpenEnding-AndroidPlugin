@@ -45,6 +45,14 @@ class Central(private val listener: BleEventListener) {
         scope.launch { sendReliably(deviceId, data) }
     }
 
+    fun disconnect(deviceId: Int) {
+        scope.launch {
+            val peripheral = peripherals[deviceId] ?: return@launch
+            Log.i(LOG_TAG, "연결 끊기 (deviceId: $deviceId)")
+            connector.disconnect(peripheral.gatt, BluetoothGatt.GATT_SUCCESS)
+        }
+    }
+
     fun close() {
         scope.coroutineContext.cancelChildren()
         scope.launch {
