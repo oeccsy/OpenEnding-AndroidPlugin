@@ -1,5 +1,4 @@
 using System;
-using Oeccsy.UiAutoBind;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
