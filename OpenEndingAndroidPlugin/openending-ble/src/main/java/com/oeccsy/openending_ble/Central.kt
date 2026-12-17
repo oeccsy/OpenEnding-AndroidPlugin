@@ -56,9 +56,8 @@ class Central(private val listener: BleEventListener) {
         }
     }
 
-    private fun onFound(deviceId: Int, device: BluetoothDevice) {
-        Log.i(LOG_TAG, "기기 발견 (deviceId: $deviceId, peripheral: ${device.address})")
-        scope.launch { connect(deviceId, device) }
+    private fun onFound(device: BluetoothDevice) {
+        scope.launch { connect(device) }
     }
     private fun onScanFailed(errorCode: Int) {
         Log.w(LOG_TAG, "Scan 실패 (errorCode: $errorCode)")
@@ -69,11 +68,12 @@ class Central(private val listener: BleEventListener) {
         listener.onScanTimeout()
     }
 
-    private suspend fun connect(deviceId: Int, device: BluetoothDevice) {
-        if (!connector.isConnectable(deviceId)) return
-        Log.i(LOG_TAG, "연결 요청 (deviceId: $deviceId, peripheral: ${device.address})")
+    private suspend fun connect(device: BluetoothDevice) {
+        if (!connector.isConnectable(device)) return
+        Log.i(LOG_TAG, "연결 요청 (peripheral: ${device.address})")
 
-        val gatt = connector.connect(deviceId, device) ?: return
+        val gatt = connector.connect(device) ?: return
+        val deviceId = connector.deviceIdOf(gatt) ?: return
         Log.i(LOG_TAG, "연결 성공 (deviceId: $deviceId)")
         listener.onDeviceConnected(deviceId)
 

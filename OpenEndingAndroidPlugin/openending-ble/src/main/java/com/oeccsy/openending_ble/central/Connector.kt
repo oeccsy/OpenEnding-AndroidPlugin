@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.oeccsy.openending_ble.BleEventListener
 import com.oeccsy.openending_ble.common.GameProfile
 import com.oeccsy.openending_ble.common.LOG_TAG
 import com.oeccsy.openending_ble.common.UnityContext
@@ -24,13 +25,17 @@ internal class Connector(private val onDataReceived: (deviceId: Int, packet: Byt
     private val gattCallbacks = mutableMapOf<BluetoothGatt, GattCallback>()
     private val connectingIds = mutableMapOf<BluetoothGatt, Int>()
     private val connectedIds = mutableMapOf<BluetoothGatt, Int>()
+    private var nextAssignedDeviceId = BleEventListener.HOST_DEVICE_ID + 1
 
-    fun isConnectable(deviceId: Int): Boolean = (deviceId !in connectingIds.values) && (deviceId !in connectedIds.values)
+    // 검색 중에는 같은 기기가 여러 번 발견되므로 주소로 중복 연결을 막는다
+    fun isConnectable(device: BluetoothDevice): Boolean = (connectingIds.keys + connectedIds.keys).none { it.device.address == device.address }
     fun isConnected(gatt: BluetoothGatt): Boolean = gatt in connectedIds
+    fun deviceIdOf(gatt: BluetoothGatt): Int? = connectedIds[gatt]
 
-    suspend fun connect(deviceId: Int, device: BluetoothDevice): BluetoothGatt? {
+    suspend fun connect(device: BluetoothDevice): BluetoothGatt? {
         val callback = GattCallback()
         val gatt = device.connectGatt(UnityContext.context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler) ?: return null
+        val deviceId = nextAssignedDeviceId++
         gattCallbacks[gatt] = callback
         connectingIds[gatt] = deviceId
 

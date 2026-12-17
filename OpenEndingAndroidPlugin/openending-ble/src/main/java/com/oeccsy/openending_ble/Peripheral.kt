@@ -31,11 +31,11 @@ class Peripheral(private val listener: BleEventListener) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    fun startAdvertise(deviceId: Int) {
+    fun startAdvertise() {
         if (!BlePermission.isBluetoothEnabled()) return
         if (!BlePermission.isPermissionGranted()) return
 
-        scope.launch { advertise(deviceId) }
+        scope.launch { advertise() }
     }
 
     fun stopAdvertise() {
@@ -65,14 +65,14 @@ class Peripheral(private val listener: BleEventListener) {
         }
     }
 
-    private suspend fun advertise(deviceId: Int) {
+    private suspend fun advertise() {
         if (central != null) return onAdvertiseFailed(BleEventListener.ADVERTISE_FAILED_ALREADY_CONNECTED)
 
         val isOpened = gattServer.open()
         Log.i(LOG_TAG, "GATT Server Open 결과 (isOpened: $isOpened)")
         if (!isOpened) return onAdvertiseFailed(AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR)
 
-        advertiser.startAdvertise(deviceId, ADVERTISE_TIMEOUT_MILLIS)
+        advertiser.startAdvertise(ADVERTISE_TIMEOUT_MILLIS)
     }
 
     private fun onAdvertiseStarted() {
