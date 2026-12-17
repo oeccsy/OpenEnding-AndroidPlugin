@@ -11,7 +11,7 @@ namespace Oeccsy.BleLab
     /// </summary>
     public class HostLab
     {
-        private readonly AndroidConnection connection;
+        private readonly IBleConnection connection;
         private readonly HostPanelUI panel;
         private readonly Action<string> log;
         private readonly Action<string> logError;
@@ -24,7 +24,7 @@ namespace Oeccsy.BleLab
         private int nextSequence;
 
         // connection이 null이면 화면만 표시하고 버튼은 동작하지 않는다
-        public HostLab(AndroidConnection connection, HostPanelUI panel, Action<string> log, Action<string> logError)
+        public HostLab(IBleConnection connection, HostPanelUI panel, Action<string> log, Action<string> logError)
         {
             this.connection = connection;
             this.panel = panel;

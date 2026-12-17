@@ -7,11 +7,9 @@ namespace Oeccsy.Connection
     /// <summary>
     /// Android BLE 플러그인을 감싸 Central, Peripheral, 권한 기능을 C#에서 쓰게 하는 클래스.
     /// </summary>
-    public partial class AndroidConnection
+    public partial class AndroidConnection : IBleConnection
     {
         private const string PackageName = "com.oeccsy.openending_ble";
-
-        private static AndroidConnection instance;
 
         private readonly SynchronizationContext mainThread;
         private readonly BleEventListener eventListener;
@@ -19,10 +17,7 @@ namespace Oeccsy.Connection
         private readonly AndroidJavaObject central;
         private readonly AndroidJavaObject peripheral;
 
-        // 처음 접근은 Unity 메인 스레드에서 해야 한다
-        public static AndroidConnection Instance => instance ??= new AndroidConnection();
-
-        private AndroidConnection()
+        internal AndroidConnection()
         {
             mainThread = SynchronizationContext.Current;
             eventListener = new BleEventListener(this);

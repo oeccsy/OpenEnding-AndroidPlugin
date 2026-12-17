@@ -15,13 +15,13 @@ namespace Oeccsy.BleLab
         [SerializeField]
         private BleLabUI ui;
 
-        private AndroidConnection connection;
+        private IBleConnection connection;
         private HostLab hostLab;
         private ClientLab clientLab;
 
         private void Start()
         {
-            if (Application.platform == RuntimePlatform.Android) connection = AndroidConnection.Instance;
+            connection = BleConnection.Instance;
 
             hostLab = new HostLab(connection, ui.HostPanel, AddLog, AddErrorLog);
             clientLab = new ClientLab(connection, ui.ClientPanel, AddLog, AddErrorLog);
@@ -29,7 +29,7 @@ namespace Oeccsy.BleLab
             if (connection == null)
             {
                 ui.StatusBar.SetBleStatus(false, false, false);
-                AddLog("Android 기기에서만 동작함 : 화면만 표시");
+                AddLog("연결할 수 없는 플랫폼 : 화면만 표시");
                 return;
             }
 
@@ -46,7 +46,7 @@ namespace Oeccsy.BleLab
             UnsubscribeConnection();
         }
 
-        // AndroidConnection은 씬보다 오래 살아서 씬이 끝날 때 구독을 풀어야 한다
+        // BLE 연결은 씬보다 오래 살아서 씬이 끝날 때 구독을 풀어야 한다
         private void SubscribeConnection()
         {
             connection.DeviceConnected += OnDeviceConnected;
