@@ -8,6 +8,7 @@ namespace Oeccsy.Connection
     public interface IBleConnection
     {
         event Action<int> DeviceConnected;
+        event Action<int> DeviceIdReceived;
         event Action<int> DeviceReady;
         event Action<int, int> DeviceDisconnected;
 
@@ -29,8 +30,9 @@ namespace Oeccsy.Connection
         void StartScan();
         void StopScan();
         void SendToClient(int deviceId, byte[] data);
+        void Disconnect(int deviceId);
 
-        void StartAdvertise(int deviceId);
+        void StartAdvertise();
         void StopAdvertise();
         void SendToHost(byte[] data);
 

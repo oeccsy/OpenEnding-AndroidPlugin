@@ -50,6 +50,7 @@ namespace Oeccsy.BleLab
         private void SubscribeConnection()
         {
             connection.DeviceConnected += OnDeviceConnected;
+            connection.DeviceIdReceived += clientLab.OnDeviceIdReceived;
             connection.DeviceReady += OnDeviceReady;
             connection.DeviceDisconnected += OnDeviceDisconnected;
             connection.DataReceived += OnDataReceived;
@@ -65,6 +66,7 @@ namespace Oeccsy.BleLab
         private void UnsubscribeConnection()
         {
             connection.DeviceConnected -= OnDeviceConnected;
+            connection.DeviceIdReceived -= clientLab.OnDeviceIdReceived;
             connection.DeviceReady -= OnDeviceReady;
             connection.DeviceDisconnected -= OnDeviceDisconnected;
             connection.DataReceived -= OnDataReceived;

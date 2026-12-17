@@ -6,6 +6,7 @@ namespace Oeccsy.Connection
     public partial class AndroidConnection
     {
         public event Action<int> DeviceConnected;
+        public event Action<int> DeviceIdReceived;
         public event Action<int> DeviceReady;
         public event Action<int, int> DeviceDisconnected;
 
@@ -41,6 +42,7 @@ namespace Oeccsy.Connection
             }
 
             public void onDeviceConnected(int deviceId) => connection.PostToMain(() => connection.DeviceConnected?.Invoke(deviceId));
+            public void onDeviceIdReceived(int deviceId) => connection.PostToMain(() => connection.DeviceIdReceived?.Invoke(deviceId));
             public void onDeviceReady(int deviceId) => connection.PostToMain(() => connection.DeviceReady?.Invoke(deviceId));
             public void onDeviceDisconnected(int deviceId, int status) => connection.PostToMain(() => connection.DeviceDisconnected?.Invoke(deviceId, status));
 

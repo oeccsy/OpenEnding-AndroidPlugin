@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace Oeccsy.BleLab
 {
     /// <summary>
-    /// 클라이언트 역할의 내 ID, 광고, 전송, 에코 영역.
+    /// 클라이언트 역할의 내 ID 표시, 광고, 전송, 에코 영역.
     /// </summary>
     public class ClientPanelUI : MonoBehaviour
     {
@@ -15,8 +15,6 @@ namespace Oeccsy.BleLab
         private const int MediumDataSize = 4 * 1024;
         private const int LargeDataSize = 64 * 1024;
 
-        [SerializeField] [UiBind] private Button clientIdMinusButton;
-        [SerializeField] [UiBind] private Button clientIdPlusButton;
         [SerializeField] [UiBind] private TextMeshProUGUI clientIdText;
         [SerializeField] [UiBind] private TextMeshProUGUI clientConnectionText;
         [SerializeField] [UiBind] private Button clientCloseButton;
@@ -31,14 +29,11 @@ namespace Oeccsy.BleLab
         public event Action CloseClicked;
         public event Action AdvertiseStartClicked;
         public event Action AdvertiseStopClicked;
-        public event Action<int> ClientIdChangeClicked;
         public event Action<int> SendClicked;
         public event Action EchoClicked;
 
         private void Awake()
         {
-            clientIdMinusButton.onClick.AddListener(() => ClientIdChangeClicked?.Invoke(-1));
-            clientIdPlusButton.onClick.AddListener(() => ClientIdChangeClicked?.Invoke(1));
             clientCloseButton.onClick.AddListener(() => CloseClicked?.Invoke());
             clientAdvertiseStartButton.onClick.AddListener(() => AdvertiseStartClicked?.Invoke());
             clientAdvertiseStopButton.onClick.AddListener(() => AdvertiseStopClicked?.Invoke());
@@ -48,17 +43,10 @@ namespace Oeccsy.BleLab
             clientEchoButton.onClick.AddListener(() => EchoClicked?.Invoke());
         }
 
-        public void SetClientId(int id)
+        // 호스트가 ID를 붙여 주기 전에는 -로 둔다
+        public void SetClientId(int? id)
         {
-            clientIdText.text = id.ToString();
-        }
-
-        public void SetClientIdEditable(bool isEditable)
-        {
-            clientIdMinusButton.interactable = isEditable;
-            clientIdPlusButton.interactable = isEditable;
-            clientIdMinusButton.image.color = isEditable ? BleLabStyle.Secondary : BleLabStyle.DisabledFill;
-            clientIdPlusButton.image.color = isEditable ? BleLabStyle.Secondary : BleLabStyle.DisabledFill;
+            clientIdText.text = id.HasValue ? id.Value.ToString() : "-";
         }
 
         public void SetConnection(LinkState state)

@@ -35,8 +35,9 @@ namespace Oeccsy.Connection
         public void StartScan() => central.Call("startScan");
         public void StopScan() => central.Call("stopScan");
         public void SendToClient(int deviceId, byte[] data) => central.Call("send", deviceId, ToJavaBytes(data));
+        public void Disconnect(int deviceId) => central.Call("disconnect", deviceId);
 
-        public void StartAdvertise(int deviceId) => peripheral.Call("startAdvertise", deviceId);
+        public void StartAdvertise() => peripheral.Call("startAdvertise");
         public void StopAdvertise() => peripheral.Call("stopAdvertise");
         public void SendToHost(byte[] data) => peripheral.Call("send", ToJavaBytes(data));
 

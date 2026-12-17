@@ -6,13 +6,10 @@ using UnityEngine;
 namespace Oeccsy.BleLab
 {
     /// <summary>
-    /// 클라이언트 역할의 시험 로직. 내 ID, 광고, 호스트 전송, 에코를 다루고 ClientPanelUI에 반영한다.
+    /// 클라이언트 역할의 시험 로직. 광고, 호스트가 붙여 준 내 ID, 호스트 전송, 에코를 다루고 ClientPanelUI에 반영한다.
     /// </summary>
     public class ClientLab
     {
-        private const int MinClientId = 1;
-        private const int MaxClientId = 255;
-
         private readonly IBleConnection connection;
         private readonly ClientPanelUI panel;
         private readonly Action<string> log;
@@ -20,7 +17,8 @@ namespace Oeccsy.BleLab
 
         private readonly Dictionary<int, float> sendTimes = new Dictionary<int, float>();
 
-        private int clientId = MinClientId;
+        // 호스트가 연결할 때 붙여 준다. 연결 전에는 없다
+        private int? deviceId;
         private bool isAdvertising;
         private bool isConnected;
         private bool isReady;
@@ -35,7 +33,6 @@ namespace Oeccsy.BleLab
             this.log = log;
             this.logError = logError;
 
-            panel.ClientIdChangeClicked += ChangeClientId;
             panel.AdvertiseStartClicked += StartAdvertise;
             panel.AdvertiseStopClicked += StopAdvertise;
             panel.SendClicked += SendToHost;
@@ -53,6 +50,13 @@ namespace Oeccsy.BleLab
             RefreshPanel();
         }
 
+        public void OnDeviceIdReceived(int receivedId)
+        {
+            deviceId = receivedId;
+            log($"내 ID : {receivedId}");
+            RefreshPanel();
+        }
+
         public void OnHostReady()
         {
             isReady = true;
@@ -64,6 +68,7 @@ namespace Oeccsy.BleLab
         {
             isConnected = false;
             isReady = false;
+            deviceId = null;
             log($"끊김 : 호스트 (상태 {status})");
             RefreshPanel();
         }
@@ -119,23 +124,18 @@ namespace Oeccsy.BleLab
             isAdvertising = false;
             isConnected = false;
             isReady = false;
+            deviceId = null;
             RefreshPanel();
         }
 
         // 버튼 동작
-        private void ChangeClientId(int delta)
-        {
-            clientId = Mathf.Clamp(clientId + delta, MinClientId, MaxClientId);
-            RefreshPanel();
-        }
-
         private void StartAdvertise()
         {
             if (connection == null) return;
 
-            connection.StartAdvertise(clientId);
+            connection.StartAdvertise();
             isAdvertising = true;
-            log($"광고 시작 : {clientId}");
+            log("광고 시작");
             RefreshPanel();
         }
 
@@ -169,8 +169,7 @@ namespace Oeccsy.BleLab
         // 화면 반영
         private void RefreshPanel()
         {
-            panel.SetClientId(clientId);
-            panel.SetClientIdEditable(!isAdvertising && !isConnected);
+            panel.SetClientId(deviceId);
             panel.SetConnection(EvaluateLinkState());
             panel.SetAdvertiseButtons(isAdvertising, isConnected);
             panel.SetSendable(isReady);
