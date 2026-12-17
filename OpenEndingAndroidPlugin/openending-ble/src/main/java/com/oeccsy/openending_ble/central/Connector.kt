@@ -15,8 +15,10 @@ import android.util.Log
 import com.oeccsy.openending_ble.BleEventListener
 import com.oeccsy.openending_ble.common.GameProfile
 import com.oeccsy.openending_ble.common.LOG_TAG
+import com.oeccsy.openending_ble.common.Signal
 import com.oeccsy.openending_ble.common.UnityContext
 import kotlinx.coroutines.CompletableDeferred
+import java.nio.ByteBuffer
 
 @SuppressLint("MissingPermission")
 internal class Connector(private val onDataReceived: (deviceId: Int, packet: ByteArray) -> Unit, private val onSignalReceived: (deviceId: Int, value: ByteArray) -> Unit, private val onDisconnected: (deviceId: Int, status: Int) -> Unit) {
@@ -86,6 +88,16 @@ internal class Connector(private val onDataReceived: (deviceId: Int, packet: Byt
         }
 
         return true
+    }
+
+    suspend fun assignDeviceId(gatt: BluetoothGatt): Boolean {
+        val deviceId = connectedIds[gatt] ?: return false
+
+        val value = ByteBuffer.allocate(1 + Int.SIZE_BYTES)
+        value.put(Signal.ASSIGN_ID.code)
+        value.putInt(deviceId)
+
+        return writeSignal(gatt, value.array())
     }
 
     suspend fun writeData(gatt: BluetoothGatt, packet: ByteArray): Boolean {

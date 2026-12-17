@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
 class Peripheral(private val listener: BleEventListener) {
     private var central: CentralInfo? = null
     private val advertiser = Advertiser(::onAdvertiseStarted, ::onAdvertiseFailed, ::onAdvertiseTimeout)
-    private val gattServer = GattServer(::onConnected, ::onMtuChanged, ::onReady, ::onDataReceived, ::onSignalReceived, ::onDisconnected)
+    private val gattServer = GattServer(::onConnected, ::onMtuChanged, ::onAllIndicationsEnabled, ::onDataReceived, ::onSignalReceived, ::onDisconnected)
 
     private val packetSplitter = PacketSplitter()
     private val packetMerger = PacketMerger()
@@ -109,9 +109,15 @@ class Peripheral(private val listener: BleEventListener) {
         central = connected.copy(mtu = mtu)
     }
 
-    private fun onReady(device: BluetoothDevice) {
+    private fun onAllIndicationsEnabled(device: BluetoothDevice) {
         if (device != central?.device) return
 
+        Log.i(LOG_TAG, "구독 완료, ID 부여 대기 (central: ${device.address})")
+    }
+
+    private fun onDeviceIdReceived(device: BluetoothDevice, deviceId: Int) {
+        Log.i(LOG_TAG, "ID 받음 (central: ${device.address}, deviceId: $deviceId)")
+        listener.onDeviceIdReceived(deviceId)
         Log.i(LOG_TAG, "통신 준비 완료 (central: ${device.address})")
         listener.onDeviceReady(BleEventListener.HOST_DEVICE_ID)
     }
@@ -164,6 +170,7 @@ class Peripheral(private val listener: BleEventListener) {
         when (Signal.from(value)) {
             Signal.HEARTBEAT -> return
             Signal.LEAVE -> return
+            Signal.ASSIGN_ID -> onDeviceIdReceived(device, gattServer.readDeviceId(value) ?: return)
             null -> return
         }
     }

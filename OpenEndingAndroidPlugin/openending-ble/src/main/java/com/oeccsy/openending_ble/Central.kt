@@ -94,6 +94,9 @@ class Central(private val listener: BleEventListener) {
         val isIndicationEnabled = connector.enableIndications(gatt)
         if (!isIndicationEnabled) return connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
 
+        val isIdAssigned = connector.assignDeviceId(gatt)
+        if (!isIdAssigned) return connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
+
         if (!connector.isConnected(gatt)) return
         packetMergers[deviceId] = PacketMerger()
         sendLocks[deviceId] = Mutex()
@@ -182,6 +185,7 @@ class Central(private val listener: BleEventListener) {
                 connector.disconnect(peripheral.gatt, BluetoothGatt.GATT_SUCCESS)
             }
             Signal.HEARTBEAT -> return
+            Signal.ASSIGN_ID -> return
             null -> return
         }
     }

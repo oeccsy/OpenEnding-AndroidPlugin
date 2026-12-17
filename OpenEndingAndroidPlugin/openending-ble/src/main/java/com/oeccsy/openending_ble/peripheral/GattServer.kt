@@ -22,6 +22,7 @@ import com.oeccsy.openending_ble.common.UnityContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import java.nio.ByteBuffer
 import java.util.UUID
 
 @SuppressLint("MissingPermission")
@@ -46,6 +47,12 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
         if (!isAdded) close()
 
         return isAdded
+    }
+
+    // 코드 1바이트 뒤의 번호 4바이트를 읽는다
+    fun readDeviceId(value: ByteArray): Int? {
+        if (value.size < 1 + Int.SIZE_BYTES) return null
+        return ByteBuffer.wrap(value, 1, Int.SIZE_BYTES).int
     }
 
     suspend fun indicateData(device: BluetoothDevice, packet: ByteArray): Boolean {
@@ -184,6 +191,7 @@ internal class GattServer(private val onConnected: (device: BluetoothDevice) -> 
             handler.post { indicateResult.complete(status == BluetoothGatt.GATT_SUCCESS) }
         }
     }
+
 
     companion object {
         private const val DISCONNECT_TIMEOUT_MILLIS = 5 * 1000L
