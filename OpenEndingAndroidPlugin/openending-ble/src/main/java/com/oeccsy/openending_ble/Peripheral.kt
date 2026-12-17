@@ -168,9 +168,9 @@ class Peripheral(private val listener: BleEventListener) {
         if (device != central?.device) return
 
         when (Signal.from(value)) {
+            Signal.ASSIGN_ID -> onDeviceIdReceived(device, gattServer.readDeviceId(value) ?: return)
             Signal.HEARTBEAT -> return
             Signal.LEAVE -> return
-            Signal.ASSIGN_ID -> onDeviceIdReceived(device, gattServer.readDeviceId(value) ?: return)
             null -> return
         }
     }

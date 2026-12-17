@@ -94,13 +94,15 @@ class Central(private val listener: BleEventListener) {
         val isIndicationEnabled = connector.enableIndications(gatt)
         if (!isIndicationEnabled) return connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
 
-        val isIdAssigned = connector.assignDeviceId(gatt)
-        if (!isIdAssigned) return connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
-
         if (!connector.isConnected(gatt)) return
         packetMergers[deviceId] = PacketMerger()
         sendLocks[deviceId] = Mutex()
         peripherals[deviceId] = PeripheralInfo(deviceId, gatt, mtu)
+
+        // ID를 받은 기기는 바로 준비 완료 되므로, 준비를 마친 뒤에 ID를 보낸다
+        val isIdAssigned = sendLocks[deviceId]?.withLock { connector.assignDeviceId(gatt) } ?: false
+        if (!isIdAssigned) return connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
+
         Log.i(LOG_TAG, "통신 준비 완료 (deviceId: $deviceId)")
         listener.onDeviceReady(deviceId)
 
@@ -180,12 +182,12 @@ class Central(private val listener: BleEventListener) {
         val peripheral = peripherals[deviceId] ?: return
 
         when (Signal.from(value)) {
+            Signal.ASSIGN_ID -> return
+            Signal.HEARTBEAT -> return
             Signal.LEAVE -> {
                 Log.i(LOG_TAG, "연결 끊기 요청 수신 (deviceId: $deviceId)")
                 connector.disconnect(peripheral.gatt, BluetoothGatt.GATT_SUCCESS)
             }
-            Signal.HEARTBEAT -> return
-            Signal.ASSIGN_ID -> return
             null -> return
         }
     }
