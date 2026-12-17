@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
 class Peripheral(private val listener: BleEventListener) {
     private var central: CentralInfo? = null
     private val advertiser = Advertiser(::onAdvertiseStarted, ::onAdvertiseFailed, ::onAdvertiseTimeout)
-    private val gattServer = GattServer(::onConnected, ::onMtuChanged, ::onReady, ::onDataReceived, ::onSignalReceived, ::onDisconnected)
+    private val gattServer = GattServer(::onConnected, ::onMtuChanged, ::onAllIndicationsEnabled, ::onDataReceived, ::onSignalReceived, ::onDisconnected)
 
     private val packetSplitter = PacketSplitter()
     private val packetMerger = PacketMerger()
@@ -31,11 +31,11 @@ class Peripheral(private val listener: BleEventListener) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    fun startAdvertise(deviceId: Int) {
+    fun startAdvertise() {
         if (!BlePermission.isBluetoothEnabled()) return
         if (!BlePermission.isPermissionGranted()) return
 
-        scope.launch { advertise(deviceId) }
+        scope.launch { advertise() }
     }
 
     fun stopAdvertise() {
@@ -65,14 +65,14 @@ class Peripheral(private val listener: BleEventListener) {
         }
     }
 
-    private suspend fun advertise(deviceId: Int) {
+    private suspend fun advertise() {
         if (central != null) return onAdvertiseFailed(BleEventListener.ADVERTISE_FAILED_ALREADY_CONNECTED)
 
         val isOpened = gattServer.open()
         Log.i(LOG_TAG, "GATT Server Open 결과 (isOpened: $isOpened)")
         if (!isOpened) return onAdvertiseFailed(AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR)
 
-        advertiser.startAdvertise(deviceId, ADVERTISE_TIMEOUT_MILLIS)
+        advertiser.startAdvertise(ADVERTISE_TIMEOUT_MILLIS)
     }
 
     private fun onAdvertiseStarted() {
@@ -109,9 +109,15 @@ class Peripheral(private val listener: BleEventListener) {
         central = connected.copy(mtu = mtu)
     }
 
-    private fun onReady(device: BluetoothDevice) {
+    private fun onAllIndicationsEnabled(device: BluetoothDevice) {
         if (device != central?.device) return
 
+        Log.i(LOG_TAG, "구독 완료, ID 부여 대기 (central: ${device.address})")
+    }
+
+    private fun onDeviceIdReceived(device: BluetoothDevice, deviceId: Int) {
+        Log.i(LOG_TAG, "ID 받음 (central: ${device.address}, deviceId: $deviceId)")
+        listener.onDeviceIdReceived(deviceId)
         Log.i(LOG_TAG, "통신 준비 완료 (central: ${device.address})")
         listener.onDeviceReady(BleEventListener.HOST_DEVICE_ID)
     }
@@ -162,6 +168,7 @@ class Peripheral(private val listener: BleEventListener) {
         if (device != central?.device) return
 
         when (Signal.from(value)) {
+            Signal.ASSIGN_ID -> onDeviceIdReceived(device, gattServer.readDeviceId(value) ?: return)
             Signal.HEARTBEAT -> return
             Signal.LEAVE -> return
             null -> return

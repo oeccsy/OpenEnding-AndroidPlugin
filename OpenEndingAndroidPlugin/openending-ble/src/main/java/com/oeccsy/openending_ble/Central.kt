@@ -45,6 +45,14 @@ class Central(private val listener: BleEventListener) {
         scope.launch { sendReliably(deviceId, data) }
     }
 
+    fun disconnect(deviceId: Int) {
+        scope.launch {
+            val peripheral = peripherals[deviceId] ?: return@launch
+            Log.i(LOG_TAG, "연결 끊기 (deviceId: $deviceId)")
+            connector.disconnect(peripheral.gatt, BluetoothGatt.GATT_SUCCESS)
+        }
+    }
+
     fun close() {
         scope.coroutineContext.cancelChildren()
         scope.launch {
@@ -56,9 +64,8 @@ class Central(private val listener: BleEventListener) {
         }
     }
 
-    private fun onFound(deviceId: Int, device: BluetoothDevice) {
-        Log.i(LOG_TAG, "기기 발견 (deviceId: $deviceId, peripheral: ${device.address})")
-        scope.launch { connect(deviceId, device) }
+    private fun onFound(device: BluetoothDevice) {
+        scope.launch { connect(device) }
     }
     private fun onScanFailed(errorCode: Int) {
         Log.w(LOG_TAG, "Scan 실패 (errorCode: $errorCode)")
@@ -69,11 +76,12 @@ class Central(private val listener: BleEventListener) {
         listener.onScanTimeout()
     }
 
-    private suspend fun connect(deviceId: Int, device: BluetoothDevice) {
-        if (!connector.isConnectable(deviceId)) return
-        Log.i(LOG_TAG, "연결 요청 (deviceId: $deviceId, peripheral: ${device.address})")
+    private suspend fun connect(device: BluetoothDevice) {
+        if (!connector.isConnectable(device)) return
+        Log.i(LOG_TAG, "연결 요청 (peripheral: ${device.address})")
 
-        val gatt = connector.connect(deviceId, device) ?: return
+        val gatt = connector.connect(device) ?: return
+        val deviceId = connector.deviceIdOf(gatt) ?: return
         Log.i(LOG_TAG, "연결 성공 (deviceId: $deviceId)")
         listener.onDeviceConnected(deviceId)
 
@@ -90,6 +98,11 @@ class Central(private val listener: BleEventListener) {
         packetMergers[deviceId] = PacketMerger()
         sendLocks[deviceId] = Mutex()
         peripherals[deviceId] = PeripheralInfo(deviceId, gatt, mtu)
+
+        // ID를 받은 기기는 바로 준비 완료 되므로, 준비를 마친 뒤에 ID를 보낸다
+        val isIdAssigned = sendLocks[deviceId]?.withLock { connector.assignDeviceId(gatt) } ?: false
+        if (!isIdAssigned) return connector.disconnect(gatt, BluetoothGatt.GATT_FAILURE)
+
         Log.i(LOG_TAG, "통신 준비 완료 (deviceId: $deviceId)")
         listener.onDeviceReady(deviceId)
 
@@ -169,11 +182,12 @@ class Central(private val listener: BleEventListener) {
         val peripheral = peripherals[deviceId] ?: return
 
         when (Signal.from(value)) {
+            Signal.ASSIGN_ID -> return
+            Signal.HEARTBEAT -> return
             Signal.LEAVE -> {
                 Log.i(LOG_TAG, "연결 끊기 요청 수신 (deviceId: $deviceId)")
                 connector.disconnect(peripheral.gatt, BluetoothGatt.GATT_SUCCESS)
             }
-            Signal.HEARTBEAT -> return
             null -> return
         }
     }
