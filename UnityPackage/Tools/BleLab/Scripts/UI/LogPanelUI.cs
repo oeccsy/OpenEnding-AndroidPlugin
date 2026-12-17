@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Oeccsy.UiAutoBind;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;

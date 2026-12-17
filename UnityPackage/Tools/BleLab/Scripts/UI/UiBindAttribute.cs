@@ -1,6 +1,6 @@
 using System;
 
-namespace Oeccsy.UiAutoBind
+namespace Oeccsy.BleLab
 {
     [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
     public class UiBindAttribute : Attribute

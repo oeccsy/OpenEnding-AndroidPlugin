@@ -1,4 +1,3 @@
-using Oeccsy.UiAutoBind;
 using UnityEngine;
 
 namespace Oeccsy.BleLab
